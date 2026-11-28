@@ -3621,6 +3621,125 @@
      }
     ]
    }
+  },
+  {
+   "id": "2026-11-28-merge-copies",
+   "auto": true,
+   "title": "Older goal copies merged",
+   "description": "Savings, Spanish and sleep: one detailed goal each.",
+   "data": {
+    "goals": [
+     {
+      "id": "g-sleep",
+      "title": "Sleep reset: wake 09:00–09:30 every day",
+      "horizon": "short",
+      "pillars": [
+       "life"
+      ],
+      "deadline": "2027-02-28",
+      "feeds": [],
+      "why": "Up at 9am gives about 4 hours before a 14:30 shift for training, course and goal steps. Asleep ~01:30 after a late shift → 09:15 gives ~7¾ hours.",
+      "sources": "Sleep Foundation — how to reset your sleep routine: https://sleepfoundation.org/sleep-hygiene/how-to-reset-your-sleep-routine",
+      "phases": [
+       {
+        "id": "g-sleep-r4p1",
+        "name": "Phase 1 — Move the wake time (now → Dec)",
+        "steps": [
+         {
+          "id": "g-sleep-r4-1",
+          "title": "Wake 10:30 every day this week, days off too",
+          "why": "Fix the wake time first and move it in 15–30 minute steps rather than all at once.",
+          "source": "Sleep Foundation — how to reset your sleep routine: https://sleepfoundation.org/sleep-hygiene/how-to-reset-your-sleep-routine"
+         },
+         {
+          "id": "g-sleep-r4-2",
+          "title": "Wake 10:00 from 7 Dec, days off too"
+         }
+        ]
+       },
+       {
+        "id": "g-sleep-r4p2",
+        "name": "Phase 2 — Hold steady (1–14 Jan)",
+        "steps": [
+         {
+          "id": "g-sleep-r4-3",
+          "title": "Hold the 10:00 wake through the first fortnight of January"
+         }
+        ]
+       },
+       {
+        "id": "g-sleep-r4p3",
+        "name": "Phase 3 — Reach 09:15 (from 15 Jan)",
+        "steps": [
+         {
+          "id": "g-sleep-r4-4",
+          "title": "Wake 09:30 for a week"
+         },
+         {
+          "id": "g-sleep-r4-5",
+          "title": "Then wake 09:15"
+         },
+         {
+          "id": "g-sleep-r4-6",
+          "title": "🏁 2 weeks in a row at 09:15"
+         }
+        ]
+       },
+       {
+        "id": "g-sleep-r4p4",
+        "name": "Daily anchors",
+        "steps": [
+         {
+          "id": "g-sleep-r4-7",
+          "title": "Outside for 20–30 min within an hour of waking",
+          "mins": 30,
+          "why": "Morning light helps anchor the body clock to the new wake time.",
+          "source": "Sleep Foundation — how to reset your sleep routine: https://sleepfoundation.org/sleep-hygiene/how-to-reset-your-sleep-routine"
+         },
+         {
+          "id": "g-sleep-r4-8",
+          "title": "Caffeine cut-off around 17:00 on shift days",
+          "why": "Caffeine late in the day delays falling asleep after a late finish.",
+          "source": "Sleep Foundation — how to reset your sleep routine: https://sleepfoundation.org/sleep-hygiene/how-to-reset-your-sleep-routine"
+         },
+         {
+          "id": "g-sleep-r4-9",
+          "title": "Set up an after-shift wind-down with the phone away",
+          "mins": 10
+         },
+         {
+          "id": "g-sleep-r4-10",
+          "title": "🏁 30 days steady"
+         },
+         {
+          "id": "g-sleep-r4-11",
+          "title": "Review: move to a 09:00 wake? (10m)",
+          "mins": 10
+         }
+        ]
+       }
+      ],
+      "ifNoMatch": "^Sleep reset"
+     }
+    ],
+    "goalMergeInto": [
+     {
+      "from": "^Savings £100",
+      "into": "g-savings",
+      "note": "Merged into Savings pots. Any ticked or placed steps moved across."
+     },
+     {
+      "from": "^Spanish useful by Ibiza",
+      "into": "g-spanish",
+      "note": "Merged into the Spanish goal (real chats by Ibiza, B1 by end of 2027)."
+     },
+     {
+      "from": "^Up at 9am",
+      "into": "g-sleep",
+      "note": "Merged into Sleep reset. Any ticked or placed steps moved across."
+     }
+    ]
+   }
   }
  ]
 }

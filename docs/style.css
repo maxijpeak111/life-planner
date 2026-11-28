@@ -427,3 +427,8 @@ button.card.ym{display:block;width:100%;text-align:left;color:inherit;font:inher
 .mrow.wk .wkd{min-width:64px;font-size:14px}
 .mrow.wk.today{outline:1.5px solid var(--accent,#1d7f75)}
 #tabs svg{width:22px;height:22px}
+
+.atile{display:block;text-align:left;margin:0;padding:12px}
+.atile .aic{font-size:24px;line-height:1}
+.atile .gt{font-size:16px;margin-top:6px}
+.atile .bar{margin:6px 0 4px}

@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.2';
+const VERSION = '3.3';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -608,8 +608,9 @@ function renderGoals() {
   let h = `<div class="page-top"><h2>Goals</h2><button class="btn sm" data-act="newGoal">＋ Goal</button></div><div class="wrap" style="padding-top:4px">
 <div class="seg">${[['path', '🧭 Path'], ['short', 'Short'], ['mid', 'Mid'], ['long', 'Long']].map(([k, l]) => `<button class="${!G.archived && G.h === k ? 'on' : ''}" data-act="goalH" data-v="${k}">${l}</button>`).join('')}</div>
 <div class="chips scroll" style="margin-top:10px"><button class="chip ${G.p === 'all' ? 'on' : ''}" data-act="goalP" data-v="all">All</button>${S.pillars.map(p => `<button class="chip ${G.p === p.id ? 'on' : ''}" data-act="goalP" data-v="${p.id}">${p.icon} ${esc(p.name)}</button>`).join('')}<button class="chip" data-act="managePillars">⚙︎ Pillars</button></div>`;
-  if (!G.archived && G.p !== 'all') return h.replace(/<div class="seg">[\s\S]*?<\/div>\n/, '') + pillarPath(G.p) + '</div>';
-  if (!G.archived && G.h === 'path') return h + goalPath() + '</div>';
+  h = h.replace(/<div class="seg">[\s\S]*?<\/div>\n/, '');
+  if (!G.archived && G.p !== 'all') return h.replace(/<div class="chips scroll"/, `<button class="back" data-act="goalP" data-v="all">‹ All life areas</button><div class="chips scroll"`) + (G.p === 'none' ? noAreaList() : pillarPath(G.p)) + '</div>';
+  if (!G.archived) return h.replace(/<div class="chips scroll"[\s\S]*?<\/div>/, '') + areaTiles() + '</div>';
   if (G.archived) h += `<div class="sect"><span class="grow">Achieved & archived</span><button data-act="goalArchived">Back</button></div>`;
   if (!list.length) h += `<div class="card empty" style="margin-top:12px">${G.archived ? 'Nothing here yet.' : 'No goals here yet. Add one, or ask Claude to research a goal and send it in with full steps.'}</div>`;
   list.forEach(g => {
@@ -644,6 +645,16 @@ ${up.length ? `<div class="meta">↓ builds: ${up.map(x => esc(x.title.split(/ �
   return h;
 }
 function goalDate(g) { return g.deadline || g.start || ''; }
+function areaGoals(pid) { return activeGoals().filter(g => pid === 'none' ? !g.pillars.some(p => pillarById(p)) : g.pillars.includes(pid)).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999') || a.title.localeCompare(b.title)); }
+function areaTiles() {
+  const areas = S.pillars.map(p => [p.id, p.icon, p.name]); if (areaGoals('none').length) areas.push(['none', '•', 'No life area']);
+  let h = `<p class="small muted" style="margin:10px 2px 0">Tap a life area to see its goals in order: short term first, building down to long term.</p><div class="tiles">`;
+  areas.forEach(([id, ic, nm]) => { const gs = areaGoals(id), pct = gs.length ? Math.round(gs.reduce((a, g) => a + rollPct(g), 0) / gs.length) : 0, soon = gs.filter(g => g.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline))[0];
+    h += `<button class="card atile" data-act="goalP" data-v="${id}"><div class="aic">${ic}</div><div class="gt">${esc(nm)}</div><div class="meta">${gs.length} goal${gs.length === 1 ? '' : 's'}${gs.length ? ' · ' + pct + '%' : ''}</div>${gs.length ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}${soon ? `<div class="meta">Next due: ${esc(soon.title.split(/ — |: /)[0])} · ${fmt(soon.deadline, { month: 'short', year: 'numeric' })}</div>` : ''}</button>`; });
+  h += `</div><div class="row-btns" style="margin-top:14px"><button class="btn" data-act="goalArchived">🏆 Achieved & archived</button><button class="btn" data-act="managePillars">⚙︎ Life areas</button></div>`;
+  return h;
+}
+function noAreaList() { const gs = areaGoals('none'); return `<div class="pp-head"><span class="pp-ic">•</span><div><div class="gt">No life area yet</div><div class="small muted">Open a goal → Edit to give it a life area</div></div></div><div class="list">${gs.map(g => `<button class="mrow" data-act="openGoal" data-id="${g.id}"><div class="tt"><div class="title">${esc(g.title)}</div><div class="meta">${HZN[g.horizon]} term</div></div><span class="chev">›</span></button>`).join('')}</div>`; }
 function pillarPath(pid) {
   const pl = pillarById(pid); if (!pl) return '';
   const gs = activeGoals().filter(g => g.pillars.includes(pid));
@@ -993,8 +1004,10 @@ function relatedSteps(g, s) {
 function goalPicker(d, gid) {
   const dl = d === today() ? 'today' : fmt(d);
   if (!gid) {
-    const gs = activeGoals().map(g => [g, allSteps(g).filter(s => s.status !== 'done').length]).filter(x => x[1]);
-    openSheet(`<h3>Add a goal step to ${dl}</h3><p class="small muted">Pick a goal, then its step.</p><button class="mrow newg" data-act="gpNewGoal" data-v="${d}"><div class="tt"><div class="title">＋ New goal</div><div class="meta">Create it here, add its steps, then place one</div></div><span class="chev">›</span></button>${gs.length ? `<div class="list">${gs.map(([g, n]) => { const ns = nextStep(g); return `<button class="mrow" data-act="gpGoal" data-g="${g.id}" data-v="${d}"><div class="tt"><div class="title">${g.pillars.map(p => pillarById(p)?.icon || '').join('')} ${esc(g.title)}</div><div class="meta">${n} open${ns ? ' · next: ' + esc(ns.title) : ''}</div></div><span class="chev">›</span></button>`; }).join('')}</div>` : '<div class="card empty" style="margin-top:10px">No open goal steps yet.</div>'}`);
+    const open = g => allSteps(g).filter(s => s.status !== 'done').length;
+    const areas = S.pillars.map(p => [p.icon + ' ' + p.name, areaGoals(p.id)]).concat([['No life area', areaGoals('none')]]).map(([n, l]) => [n, l.filter(open)]).filter(([, l]) => l.length);
+    const row = g => { const n = open(g), ns = nextStep(g); return `<button class="mrow" data-act="gpGoal" data-g="${g.id}" data-v="${d}"><div class="tt"><div class="title">${esc(g.title)}</div><div class="meta">${HZN[g.horizon]} term · ${n} open${ns ? ' · next: ' + esc(ns.title) : ''}</div></div><span class="chev">›</span></button>`; };
+    openSheet(`<h3>Add a goal step to ${dl}</h3><p class="small muted">Pick a goal, then its step. Grouped by life area, short term first.</p><button class="mrow newg" data-act="gpNewGoal" data-v="${d}"><div class="tt"><div class="title">＋ New goal</div><div class="meta">Create it here, add its steps, then place one</div></div><span class="chev">›</span></button>${areas.length ? areas.map(([n, l]) => `<div class="sect">${esc(n)}</div><div class="list">${l.map(row).join('')}</div>`).join('') : '<div class="card empty" style="margin-top:10px">No open goal steps yet.</div>'}`);
     return;
   }
   const g = goalById(gid); if (!g) return;
@@ -1758,6 +1771,15 @@ function mergeData(d) {
     if (S.tasks.some(t => t.goalId === g.id && ph.steps.some(x => x.id === t.stepId))) return; g.phases = g.phases.filter(p => p !== ph); });
   /* goalRenote: change the note on an archived goal */
   (d.goalRenote || []).forEach(a => { let rx; try { rx = new RegExp(a.match, 'i'); } catch (e) { return; } S.goals.filter(g => g.archived && (a.id ? g.id === a.id : rx.test(g.title))).forEach(g => { g.archiveNote = a.note; }); });
+  /* goalMergeInto: move an older copy's started/done/placed steps into the detailed goal, then archive the copy */
+  (d.goalMergeInto || []).forEach(a => { const to = a.into ? goalById(a.into) : null; if (!to) return; let rx; try { rx = new RegExp(a.from, 'i'); } catch (e) { return; }
+    S.goals.filter(g => g.id !== to.id && !g.archived && !g.achieved && rx.test(g.title)).forEach(old => {
+      const have = new Set(allSteps(to).map(x => x.id)), keep = allSteps(old).filter(x => !have.has(x.id) && (x.status !== 'todo' || x.note || S.tasks.some(t => t.stepId === x.id)));
+      if (keep.length) to.phases.push({ id: uid(), name: 'From your earlier goal', steps: keep.map(x => ({ ...x })) });
+      S.tasks.forEach(t => { if (t.goalId === old.id) t.goalId = to.id; });
+      S.goals.forEach(o => { if (o.feeds.includes(old.id) && o.id !== to.id && !o.feeds.includes(to.id)) o.feeds.push(to.id); });
+      if (S.focus) S.focus = S.focus.map(f => f === old.id ? to.id : f).filter((f, i, arr) => arr.indexOf(f) === i);
+      old.archived = true; old.archivedOn = today(); old.archiveNote = a.note || ('Merged into ' + to.title); }); });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
   (d.goalArchive || []).forEach(a => { const g = a.id ? goalById(a.id) : findGoalByMatch(a.match); if (!g || g.archived || g.achieved) return;
     if (a.onlyIf && !findGoalByMatch(a.onlyIf, g.id)) return; g.archived = true; g.archivedOn = today(); g.archiveNote = a.note || ''; });
