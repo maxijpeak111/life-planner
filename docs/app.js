@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.3';
+const VERSION = '3.4';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -185,7 +185,7 @@ function ensureRecurring(date) {
   if (added) saveSoon();
 }
 function dayTasks(date) { ensureRecurring(date); return S.tasks.filter(t => t.date === date && t.status !== 'dropped' && t.kind !== 'plan').sort(sortTasks); }
-function slipped() { const t = today(); return S.tasks.filter(x => x.status === 'open' && x.date < t && !x.recurringId && x.kind !== 'plan'); }
+function slipped() { const t = today(); return S.tasks.filter(x => x.status === 'open' && x.date < t && !x.recurringId && !x.spanId && x.kind !== 'plan'); }
 const isPlan = t => t.kind === 'plan';
 function dayPlans(date) { return S.tasks.filter(t => t.date === date && isPlan(t) && t.status !== 'dropped').sort((a, b) => (a.allDay ? '' : a.time || '99').localeCompare(b.allDay ? '' : b.time || '99')); }
 
@@ -322,7 +322,7 @@ function backBtn(fallbackAct, fallbackLabel, extra = '') {
 
 function taskRow(t, opts = {}) {
   const g = t.goalId && goalById(t.goalId);
-  const meta = [detailSummary(t), t.time, fmtLen(t.length), opts.showDate ? fmt(t.date) : '', g ? '⛰ ' + g.title : '', t.note ? '✎ note' : ''].filter(Boolean).join(' · ');
+  const meta = [t.spanLen ? `Day ${t.spanIdx}/${t.spanLen}` : '', detailSummary(t), t.time, fmtLen(t.length), opts.showDate ? fmt(t.date) : '', g ? '⛰ ' + g.title : '', t.note ? '✎ note' : ''].filter(Boolean).join(' · ');
   const url = t.app && appUrl(t.app);
   return `<div class="task ${t.status === 'done' ? 'done' : ''}" data-act="editTask" data-id="${t.id}">
 <button class="chk" data-act="toggleTask" data-id="${t.id}" aria-label="Mark done"></button>
@@ -1016,8 +1016,9 @@ function goalPicker(d, gid) {
 }
 function stepConfirm(g, s, d) {
   const rel = relatedSteps(g, s);
-  if (!rel.length) { addTaskFromStep(g, s, d); chainOffer(g, s, d); return; }
-  openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3><div class="lbl">Also counts toward (optional)</div><p class="small muted">Tick any step this also moves forward — finishing the task ticks them all.</p>${rel.map(([o, x]) => `<label class="check"><input type="checkbox" data-also="${o.id}|${x.id}"> <span>${esc(x.title)}<br><span class="small muted">${esc(o.title)}</span></span></label>`).join('')}<div class="row-btns"><button class="btn primary" data-act="stepAdd" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Add to ${d === today() ? 'today' : fmt(d)}</button></div>`);
+  const sd = stepDays(s);
+  if (!rel.length && sd < 2) { addTaskFromStep(g, s, d); chainOffer(g, s, d); return; }
+  openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3>${rel.length ? '<div class="lbl">Also counts toward (optional)</div><p class="small muted">Tick any step this also moves forward — finishing the task ticks them all.</p>' : ''}${rel.length ? '' : '<p class="small muted">This step looks like it runs for several days.</p>'}${rel.map(([o, x]) => `<label class="check"><input type="checkbox" data-also="${o.id}|${x.id}"> <span>${esc(x.title)}<br><span class="small muted">${esc(o.title)}</span></span></label>`).join('')}<label>Every day for how many days?<input type="number" id="sc_days" min="1" max="31" value="${sd}"></label><p class="small muted">From ${fmt(d)}. 1 = just that day.</p><div class="row-btns"><button class="btn primary" data-act="stepAdd" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Add</button></div>`);
 }
 const PICK_ACTS = {
   gpGoal: el => goalPicker(el.dataset.v || today(), el.dataset.g),
@@ -1029,7 +1030,7 @@ const PICK_ACTS = {
     let placed = 0; if ($('#qs_mile') && $('#qs_mile').classList.contains('on')) { const mp = { id: uid(), name: 'Milestones', steps: [] }; milestones(g).forEach(([t, dd]) => { const st = { id: uid(), title: t, status: 'todo' }; mp.steps.push(st); addTaskFromStep(g, st, dd); placed++; }); g.phases.push(mp); }
     save(); toast(`${lines.length + placed} step${lines.length + placed === 1 ? '' : 's'} added${placed ? ` · ${placed} check-ins on the calendar` : ''}`);
     if (d) goalPicker(d, g.id); else { closeSheet(); render(); } },
-  stepAdd: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const extra = [...document.querySelectorAll('[data-also]')].filter(c => c.checked).map(c => c.dataset.also.split('|')); addTaskFromStep(g, s, el.dataset.v, extra); if (extra.length) toast(`Counts for ${extra.length + 1} goals`); chainOffer(g, s, el.dataset.v); },
+  stepAdd: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const extra = [...document.querySelectorAll('[data-also]')].filter(c => c.checked).map(c => c.dataset.also.split('|')); const n = $('#sc_days') ? +$('#sc_days').value || 1 : 1; addTaskFromStep(g, s, el.dataset.v, extra, n); if (extra.length) toast(`Counts for ${extra.length + 1} goals`); chainOffer(g, s, addDays(el.dataset.v, n - 1)); },
   habitSheet: el => { const d = (el && el.dataset && el.dataset.v) || today(), hs = activeHabits();
     openSheet(`<h3 id="hb_sheet">Habits · ${d === today() ? 'today' : fmt(d)}</h3>${hs.length ? `<div class="list">${hs.map(h => { const on = habitDone(h.id, d), n = streak(h.id); return `<button class="mrow hrow ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${d}"><span class="hk">${on ? '✓' : ''}</span><div class="tt"><div class="title">${esc(h.name)}</div>${n ? `<div class="meta">🔥 ${n} day streak</div>` : ''}</div></button>`; }).join('')}</div>` : '<div class="card empty">No habits yet.</div>'}<div class="row-btns"><button class="btn" data-act="moreGo" data-v="habits">Manage habits</button><button class="btn primary" data-act="closeSheet">Done</button></div>`); }
 };
@@ -1485,15 +1486,17 @@ function toast(msg, label, fn) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), label ? 5000 : 2200);
 }
 function setStepStatus(g, s, st) { s.status = st; s.doneOn = st === 'done' ? today() : (st === 'todo' ? '' : s.doneOn || ''); }
-function addTaskFromStep(g, s, date, extra = []) {
-  const p = pillarById(g.pillars[0]);
-  S.tasks.push(normTask({ title: s.title, date, tag: p ? p.tag : 'P', goalId: g.id, stepId: s.id, ...(s.mins && s.mins <= 240 ? { length: s.mins } : {}), ...(extra.length ? { extraSteps: extra } : {}) }));
+/* how many days in a row a step usually runs for, from its title ("for a week", "7 days in a row", "2 weeks") */
+function stepDays(s) { if (s.days) return s.days; const t = s.title || ''; let m = t.match(/(\d+)\s*days?\b/i); if (m && +m[1] > 1 && +m[1] <= 31) return +m[1]; m = t.match(/(\d+|two|three)\s*weeks?\b/i); if (m) return 7 * ({ two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]); if (/(full|whole|for a|for one|this|a full|1)\s*week|every day this week|each day this week/i.test(t)) return 7; return 1; }
+function addTaskFromStep(g, s, date, extra = [], days = 1) {
+  const p = pillarById(g.pillars[0]), n = Math.max(1, Math.min(31, +days || 1)), span = n > 1 ? uid() : '';
+  for (let i = 0; i < n; i++) S.tasks.push(normTask({ title: s.title, date: addDays(date, i), tag: p ? p.tag : 'P', goalId: g.id, stepId: s.id, ...(span ? { spanId: span, spanIdx: i + 1, spanLen: n } : {}), ...(s.mins && s.mins <= 240 ? { length: s.mins } : {}), ...(extra.length ? { extraSteps: extra } : {}) }));
   if (s.status === 'todo') s.status = 'doing';
   extra.forEach(([gid, sid]) => { const og = goalById(gid), os = og && findStep(og, sid); if (os && os.status === 'todo') os.status = 'doing'; });
   save();
 }
-function pickDateSheet(title, onPick, init = today(), okLabel = 'Add') {
-  openSheet(`<h3>${esc(title)}</h3><div class="chips"><button class="chip" data-act="pdQuick" data-v="${today()}">Today</button><button class="chip" data-act="pdQuick" data-v="${addDays(today(), 1)}">Tomorrow</button><button class="chip" data-act="pdQuick" data-v="${addDays(weekStart(today()), 7)}">Next Monday</button></div><label>Or pick a date<input type="date" id="pd_date" value="${init}"></label><div class="row-btns"><button class="btn primary" data-act="pdOk">${okLabel}</button></div>`);
+function pickDateSheet(title, onPick, init = today(), okLabel = 'Add', span = 0) {
+  openSheet(`<h3>${esc(title)}</h3><div class="chips"><button class="chip" data-act="pdQuick" data-v="${today()}">Today</button><button class="chip" data-act="pdQuick" data-v="${addDays(today(), 1)}">Tomorrow</button><button class="chip" data-act="pdQuick" data-v="${addDays(weekStart(today()), 7)}">Next Monday</button></div><label>${span ? 'Start date' : 'Or pick a date'}<input type="date" id="pd_date" value="${init}"></label>${span ? `<label>Every day for how many days?<input type="number" id="pd_days" min="1" max="31" value="${span}"></label><p class="small muted">1 = just that day. 7 = a week in a row: it sits on every day and the step is done when all days are ticked.</p>` : ''}<div class="row-btns"><button class="btn primary" data-act="pdOk">${okLabel}</button></div>`);
   PD = onPick;
 }
 let PD = null;
@@ -1520,6 +1523,8 @@ const ACT = {
     save(); render();
     if (t.status === 'done' && t.goalId && t.stepId) {
       const g = goalById(t.goalId), s = g && findStep(g, t.stepId);
+      if (t.spanId) { const sp = S.tasks.filter(x => x.spanId === t.spanId), dn = sp.filter(x => x.status === 'done').length;
+        if (dn < sp.length) { if (s && s.status === 'todo') { s.status = 'doing'; save(); } toast(`Day ${t.spanIdx} of ${t.spanLen} done · ${dn}/${sp.length} so far`); return; } }
       const all = [[g, s], ...(t.extraSteps || []).map(([gi, si]) => { const og = goalById(gi); return [og, og && findStep(og, si)]; })].filter(x => x[1] && x[1].status !== 'done');
       if (all.length) { all.forEach(([, st]) => { if (st.status === 'todo') st.status = 'doing'; }); save(); toast(all.length > 1 ? `${all.length} goal steps in progress` : 'Goal step in progress', all.length > 1 ? 'Mark all done' : 'Mark step done', () => { all.forEach(([gg, st]) => setStepStatus(gg, st, 'done')); save(); render(); }); }
     }
@@ -1554,7 +1559,7 @@ const ACT = {
   slipAllToday: () => { slipped().forEach(t => t.date = today()); save(); closeSheet(); render(); toast('Moved to today'); },
   slipAllDrop: () => { if (!confirm('Drop all slipped tasks?')) return; slipped().forEach(t => { t.status = 'dropped'; t.droppedOn = today(); }); save(); closeSheet(); render(); },
   pdQuick: el => { const f = PD; PD = null; closeSheet(); f && f(el.dataset.v); render(); },
-  pdOk: () => { const d = $('#pd_date').value; if (!d) return; const f = PD; PD = null; closeSheet(); f && f(d); render(); },
+  pdOk: () => { const d = $('#pd_date').value; if (!d) return; const n = $('#pd_days') ? +$('#pd_days').value || 1 : 1, f = PD; PD = null; closeSheet(); f && f(d, n); render(); },
   openJournalDay: el => { if (V.tab === 'journal' && V.journal.mode === 'daily') { V.journal.date = el.dataset.v || today(); render(); window.scrollTo(0, 0); return; } nav(() => { V.journal.mode = 'daily'; V.journal.date = el.dataset.v || today(); V.tab = 'journal'; }); },
   openWeekly: el => nav(() => { V.journal.mode = 'weekly'; V.journal.week = el.dataset.v || weekStart(today()); V.tab = 'journal'; }),
   openMonthly: el => nav(() => { V.journal.mode = 'monthly'; V.journal.month = el.dataset.v || monthKey(today()); V.tab = 'journal'; }),
@@ -1612,7 +1617,7 @@ const ACT = {
   editStep: el => { const g = goalById(el.dataset.g); const p = g.phases.find(x => x.steps.some(s => s.id === el.dataset.s)); stepForm(g, p, findStep(g, el.dataset.s)); },
   cycleStep: el => { const g = goalById(el.dataset.g), s = findStep(g, el.dataset.s); setStepStatus(g, s, { todo: 'doing', doing: 'done', done: 'todo' }[s.status]); save(); render();
     if (s.status === 'done' && allSteps(g).every(x => x.status === 'done') && !g.achieved) toast('Every step is done', 'Mark goal achieved', () => achieve(g)); },
-  stepToDay: el => { const g = goalById(el.dataset.g), s = findStep(g, el.dataset.s); pickDateSheet('Add “' + s.title + '” to…', d => { addTaskFromStep(g, s, d); chainOffer(g, s, d); }); },
+  stepToDay: el => { const g = goalById(el.dataset.g), s = findStep(g, el.dataset.s); pickDateSheet('Add “' + s.title + '” to…', (d, n) => { addTaskFromStep(g, s, d, [], n); chainOffer(g, s, addDays(d, (n || 1) - 1)); }, today(), 'Add', stepDays(s)); },
   achieveGoal: el => { const g = goalById(el.dataset.id); if (confirm('Mark “' + g.title + '” as achieved?')) achieve(g); },
   archiveGoal: el => { const g = goalById(el.dataset.id); formSheet({ title: 'Archive goal', values: {}, fields: [{ k: 'note', label: 'Why are you changing direction? (kept as a record)', type: 'textarea', rows: 4 }], onSave: v => { g.archived = true; g.archivedOn = today(); g.archiveNote = v.note; V.goals.id = null; } }); },
   restoreGoal: el => { const g = goalById(el.dataset.id); g.archived = false; g.achieved = ''; save(); render(); },
