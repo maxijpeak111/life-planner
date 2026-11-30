@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.5';
+const VERSION = '3.6';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -1016,13 +1016,27 @@ function goalPicker(d, gid) {
   openSheet(`<button class="back" data-act="fromGoals" data-v="${d}">‹ All goals</button><h3 style="margin-top:8px">${esc(g.title)}</h3><p class="small muted">Tap a step to add it to ${dl}.</p>${g.phases.map(p => { const open = p.steps.filter(s => s.status !== 'done'); if (!open.length) return ''; return `<details class="grp" ${p === cp ? 'open' : ''}><summary>${esc(p.name)}${p === cp ? ' <span class="muted">· now</span>' : ''} <span class="muted">(${open.length})</span></summary><div class="list">${open.map(s => `<button class="mrow" data-act="fgPick" data-g="${g.id}" data-s="${s.id}" data-v="${d}"><div class="tt"><div class="title">${esc(s.title)}</div><div class="meta">${(() => { const pt = S.tasks.find(t => t.stepId === s.id && t.status === 'open'); if (stepTarget(s)) return esc(countMeta(s)); return pt ? '📅 Planned ' + fmt(pt.date) : s === nextUnplaced(g) ? '<b style="color:var(--accent-ink)">Next to place</b>' : STN[s.status]; })()}${stepDur(s) ? ' · ' + esc(stepDur(s)) : ''}</div></div><span class="chev">＋</span></button>`).join('')}</div></details>`; }).join('')}`);
 }
 function relSim(a, b) { const x = sigWords(a), y = sigWords(b); let n = 0; x.forEach(w => { if (y.has(w)) n++; }); const u = new Set([...x, ...y]).size; return { n, j: u ? n / u : 0 }; }
-function stepConfirm(g, s, d) {
-  const rel = relatedSteps(g, s).filter(([o, x, n]) => n >= 99 || relSim(s.title, x.title).n >= 2).slice(0, 4);
-  const sd = stepDays(s);
-  if (!rel.length && sd < 2) { addTaskFromStep(g, s, d); chainOffer(g, s, d); return; }
-  const relRow = ([o, x]) => { const pt = !stepTarget(x) && S.tasks.find(t => (t.stepId === x.id || (t.extraSteps || []).some(e => e[1] === x.id)) && t.status === 'open'), sm = relSim(s.title, x.title), dm = pt ? 'skip' : (sm.j >= 0.5 && sm.n >= 2 ? 'same' : 'skip');
-    return `<div class="card relrow" data-rel="${o.id}|${x.id}" data-mode="${dm}"><div style="font-weight:600">${esc(x.title)}</div><div class="small muted">${esc(o.title)}${pt ? ' · 📅 already on ' + fmt(pt.date) : ''}</div><div class="chips" style="margin-top:8px">${[['skip', 'Not this'], ['same', 'Same task'], ['own', 'Own task']].map(([m, l]) => `<button class="chip ${m === dm ? 'on' : ''}" data-act="relMode" data-m="${m}">${l}</button>`).join('')}</div></div>`; };
-  openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3>${rel.length ? `<div class="lbl">Steps in your other goals that look related</div><p class="small muted"><b>Same task</b> — it's really the same job: one task on ${fmt(d)}, and ticking it moves both goals. <b>Own task</b> — a different job: it's added to your calendar on ${fmt(d)} as its own task. <b>Not this</b> — leave it.</p>${rel.map(relRow).join('')}` : '<p class="small muted">This step looks like it runs for several days.</p>'}${stepTarget(s) ? `<p class="small muted">Count step: adds one (${esc(countMeta(s))}) on ${fmt(d)}.</p>` : `<label>Every day for how many days?<input type="number" id="sc_days" min="1" max="31" value="${sd}"></label><p class="small muted">From ${fmt(d)}. 1 = just that day.</p>`}<div class="row-btns"><button class="btn primary" data-act="stepAdd" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Add</button></div>`);
+/* placing a step: confirm screen with "Also counts toward…" — Maxi browses life area → goal → step himself (no guessed suggestions) */
+let SC = null;
+function stepConfirm(g, s, d, keep) {
+  if (!keep || !SC || SC.s !== s.id) SC = { g: g.id, s: s.id, d, links: [] };
+  SC.d = d;
+  const sd = stepDays(s), ct = stepTarget(s);
+  const links = SC.links.map(([gi, si]) => { const og = goalById(gi), os = og && findStep(og, si); return os ? `<div class="mrow"><div class="tt"><div class="title">${esc(os.title)}</div><div class="meta">${esc(og.title)}</div></div><button class="btn sm" data-act="scUnlink" data-s="${si}">✕</button></div>` : ''; }).join('');
+  openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3><p class="small muted">On ${fmt(d)}${ct ? ' · count step ' + esc(countMeta(s)) : ''}</p>
+<div class="lbl">Also counts toward (optional)</div><p class="small muted">If this task finishes a step in another goal too, link it. Ticking the task then ticks that step as well.</p>${links ? `<div class="list">${links}</div>` : ''}<button class="btn full" style="margin-top:8px" data-act="scBrowse">＋ Link a step from another goal</button>
+${ct ? '' : `<label>Every day for how many days?<input type="number" id="sc_days" min="1" max="31" value="${SC.days || sd}"></label><p class="small muted">1 = just that day.</p>`}<div class="row-btns"><button class="btn primary" data-act="stepAdd" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Add to ${d === today() ? 'today' : fmt(d)}</button></div>`);
+}
+function scBack() { const g = goalById(SC.g), s = g && findStep(g, SC.s); if (s) stepConfirm(g, s, SC.d, true); }
+function scBrowse(area, gid) {
+  if ($('#sc_days')) SC.days = +$('#sc_days').value || 1;
+  const back = `<button class="back" data-act="${gid ? 'scArea' : area ? 'scBrowseTop' : 'scBack'}" data-v="${area || ''}">‹ ${gid ? 'Goals' : area ? 'Life areas' : 'Back'}</button>`;
+  const open = g => g.id !== SC.g && allSteps(g).some(x => x.status !== 'done');
+  if (!area) { const tiles = S.pillars.map(p => [p.id, p.icon + ' ' + p.name]).concat([['none', 'No life area']]).map(([id, n]) => [id, n, areaGoals(id).filter(open).length]).filter(x => x[2]);
+    openSheet(`${back}<h3 style="margin-top:8px">Which life area?</h3><div class="list">${tiles.map(([id, n, c]) => `<button class="mrow" data-act="scArea" data-v="${id}"><div class="tt"><div class="title">${esc(n)}</div><div class="meta">${c} goal${c > 1 ? 's' : ''}</div></div><span class="chev">›</span></button>`).join('')}</div>`); return; }
+  if (!gid) { openSheet(`${back}<h3 style="margin-top:8px">Which goal?</h3><div class="list">${areaGoals(area).filter(open).map(g => `<button class="mrow" data-act="scGoal" data-v="${area}" data-g="${g.id}"><div class="tt"><div class="title">${esc(g.title)}</div><div class="meta">${HZN[g.horizon]} term</div></div><span class="chev">›</span></button>`).join('')}</div>`); return; }
+  const g = goalById(gid), cp = curPhase(g);
+  openSheet(`${back.replace('data-act="scArea"', `data-act="scArea"`)}<h3 style="margin-top:8px">${esc(g.title)}</h3><p class="small muted">Tap the step this task also finishes.</p>${g.phases.map(p => { const op = p.steps.filter(x => x.status !== 'done'); if (!op.length) return ''; return `<details class="grp" ${p === cp ? 'open' : ''}><summary>${esc(p.name)} <span class="muted">(${op.length})</span></summary><div class="list">${op.map(x => `<button class="mrow" data-act="scPick" data-g="${g.id}" data-s="${x.id}"><div class="tt"><div class="title">${esc(x.title)}</div><div class="meta">${STN[x.status]}${countMeta(x) ? ' · ' + esc(countMeta(x)) : ''}</div></div><span class="chev">＋</span></button>`).join('')}</div></details>`; }).join('')}`);
 }
 function howSheet() {
   openSheet(`<h3>How the planner fits together</h3>
@@ -1031,7 +1045,7 @@ function howSheet() {
 <div class="lbl">Plan tab = deciding</div><div class="card para small">Where you <b>put things onto days</b>: this week's repeating tasks to place, and the next step of every goal that isn't on a day yet (＋ Day). Use it on Saturday/Sunday to set up the week.</div>
 <div class="lbl">Calendar tab = seeing</div><div class="card para small">What is <b>already on</b> each day: shifts, plans and tasks. It opens on today; tap Week/Month/Year to zoom out. Tap anything to edit or move it.</div>
 <div class="lbl">Today tab = doing</div><div class="card para small">Today's overview, habits and why today's tasks matter. Tick tasks here.</div>
-<div class="lbl">Related steps in other goals</div><div class="card para small">When you place a step, the app may show steps in your other goals that look related. <b>Same task</b> = it's the same job, so one task moves both goals. <b>Own task</b> = a different job, added to your calendar as its own task. <b>Not this</b> = ignore.</div>
+<div class="lbl">One task, two goals</div><div class="card para small">When you place a step, tap <b>＋ Link a step from another goal</b> → pick the life area → the goal → the step. Ticking the task then ticks that step too, so you never need two copies.</div>
 <div class="row-btns"><button class="btn primary" data-act="closeSheet">Got it</button></div>`);
 }
 /* one-off clean-up (v3.5): merge duplicate copies of the same goal step / a typed copy of a goal-step task */
@@ -1060,12 +1074,12 @@ const PICK_ACTS = {
     let placed = 0; if ($('#qs_mile') && $('#qs_mile').classList.contains('on')) { const mp = { id: uid(), name: 'Milestones', steps: [] }; milestones(g).forEach(([t, dd]) => { const st = { id: uid(), title: t, status: 'todo' }; mp.steps.push(st); addTaskFromStep(g, st, dd); placed++; }); g.phases.push(mp); }
     save(); toast(`${lines.length + placed} step${lines.length + placed === 1 ? '' : 's'} added${placed ? ` · ${placed} check-ins on the calendar` : ''}`);
     if (d) goalPicker(d, g.id); else { closeSheet(); render(); } },
-  relMode: el => { const r = el.closest('.relrow'); r.dataset.mode = el.dataset.m; r.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); },
-  stepAdd: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const d = el.dataset.v, rows = [...document.querySelectorAll('.relrow')].map(r => [r.dataset.mode, r.dataset.rel.split('|')]);
-    const extra = rows.filter(([m]) => m === 'same').map(([, x]) => x), own = rows.filter(([m]) => m === 'own').map(([, x]) => x); const n = $('#sc_days') ? +$('#sc_days').value || 1 : 1;
-    addTaskFromStep(g, s, d, extra, n);
-    let added = 0; own.forEach(([gi, si]) => { const og = goalById(gi), os = og && findStep(og, si); if (!os) return; if (!stepTarget(os) && S.tasks.some(t => t.stepId === os.id && t.status === 'open')) return; addTaskFromStep(og, os, d); added++; });
-    if (added) setTimeout(() => toast(`Also added ${added} separate task${added > 1 ? 's' : ''} to ${fmt(d)}`), 2400);
+  scBrowse: () => scBrowse(), scBrowseTop: () => scBrowse(), scBack: () => scBack(),
+  scArea: el => scBrowse(el.dataset.v), scGoal: el => scBrowse(el.dataset.v, el.dataset.g),
+  scPick: el => { if (!SC.links.some(x => x[1] === el.dataset.s)) SC.links.push([el.dataset.g, el.dataset.s]); scBack(); },
+  scUnlink: el => { if ($('#sc_days')) SC.days = +$('#sc_days').value || 1; SC.links = SC.links.filter(x => x[1] !== el.dataset.s); scBack(); },
+  stepAdd: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const d = el.dataset.v, extra = SC && SC.s === s.id ? SC.links.slice() : [], n = $('#sc_days') ? +$('#sc_days').value || 1 : 1;
+    addTaskFromStep(g, s, d, extra, n); SC = null; if (extra.length) setTimeout(() => toast(`Also counts toward ${extra.length} other goal step${extra.length > 1 ? 's' : ''}`), 2400);
     chainOffer(g, s, addDays(d, n - 1)); },
   habitSheet: el => { const d = (el && el.dataset && el.dataset.v) || today(), hs = activeHabits();
     openSheet(`<h3 id="hb_sheet">Habits · ${d === today() ? 'today' : fmt(d)}</h3>${hs.length ? `<div class="list">${hs.map(h => { const on = habitDone(h.id, d), n = streak(h.id); return `<button class="mrow hrow ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${d}"><span class="hk">${on ? '✓' : ''}</span><div class="tt"><div class="title">${esc(h.name)}</div>${n ? `<div class="meta">🔥 ${n} day streak</div>` : ''}</div></button>`; }).join('')}</div>` : '<div class="card empty">No habits yet.</div>'}<div class="row-btns"><button class="btn" data-act="moreGo" data-v="habits">Manage habits</button><button class="btn primary" data-act="closeSheet">Done</button></div>`); }
@@ -1153,8 +1167,8 @@ function storyHtml(g) {
 const DAYS_ACTS = {
   stepInfo: el => { const g = goalById(el.dataset.g), st = g && findStep(g, el.dataset.s); if (!st) return; const t = stepTask(st.id), d = stepDur(st);
     openSheet(`<h3>${esc(st.title)}</h3><div class="small muted">${esc(g.title)}${d ? ' · ' + esc(d) : ''} · ${STN[st.status]}${countMeta(st) ? ' · ' + esc(countMeta(st)) : t && t.status === 'open' ? ' · 📅 ' + fmt(t.date) : ''}</div>${countMeta(st) ? '<p class="small muted">A count step: place it as many times as you like. Each one you tick adds 1. It finishes itself when you reach the number.</p>' : ''}${st.why ? `<div class="lbl">Why</div><div class="card para">${esc(st.why)}</div>` : ''}${st.source ? `<div class="lbl">Source</div><div class="card small">${linkify(st.source)}</div>` : ''}${st.note ? `<div class="lbl">Note</div><div class="card para">${esc(st.note)}</div>` : ''}<div class="row-btns">${st.status !== 'done' && (stepTarget(st) ? !stepFull(st) : !(t && t.status === 'open')) ? `<button class="btn" data-act="stepToDay" data-g="${g.id}" data-s="${st.id}">Place on a day</button>` : ''}${t && t.status === 'open' && !stepTarget(st) ? `<button class="btn" data-act="stepUnplace" data-id="${t.id}">Unplace</button><button class="btn" data-act="stepMove" data-id="${t.id}">Move date</button>` : ''}<button class="btn" data-act="editStep" data-g="${g.id}" data-s="${st.id}">Edit</button></div>`); },
-  chainPlace: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s), d = el.dataset.v; if (!s) return; addTaskFromStep(g, s, d); chainOffer(g, s, d); },
-  chainPick: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; pickDateSheet('Place “' + s.title + '” on…', d => { addTaskFromStep(g, s, d); chainOffer(g, s, d); }, addDays(el.dataset.v, 1)); },
+  chainPlace: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s), d = el.dataset.v; if (!s) return; if (stepTarget(s) && S.tasks.some(t => t.stepId === s.id)) { addTaskFromStep(g, s, d); chainOffer(g, s, d); } else stepConfirm(g, s, d); },
+  chainPick: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; pickDateSheet('Place “' + s.title + '” on…', d => setTimeout(() => { if (stepTarget(s) && S.tasks.some(t => t.stepId === s.id)) { addTaskFromStep(g, s, d); chainOffer(g, s, d); } else stepConfirm(g, s, d); }, 0), addDays(el.dataset.v, 1), 'Next'); },
   closeSheetRender: () => { closeSheet(); render(); },
   stepMove: el => { const t = S.tasks.find(x => x.id === el.dataset.id); if (!t) return; pickDateSheet('Move “' + t.title + '” to…', d => { const n = moveStepTask(t, d); save(); closeSheet(); render(); toast(`Moved to ${fmt(d)}${n ? ` · ${n} later step${n > 1 ? 's' : ''} pushed back` : ''}`); }, t.date, 'Move'); },
   stepUnplace: el => { const t = S.tasks.find(x => x.id === el.dataset.id); if (!t) return; S.tasks = S.tasks.filter(x => x !== t); [[t.goalId, t.stepId], ...(t.extraSteps || [])].forEach(([gid, sid]) => { const g = goalById(gid), s = g && findStep(g, sid); if (s && s.status === 'doing' && !stepTask(s.id)) s.status = 'todo'; }); save(); closeSheet(); render(); toast('Taken off ' + fmt(t.date)); },
@@ -1574,6 +1588,7 @@ const ACT = {
       if (ct && s.status !== 'done') { const c = stepCount(s); if (c.done >= ct) { setStepStatus(g, s, 'done'); save(); render(); toast(`🏁 ${s.title.slice(0, 40)} — ${ct}/${ct} complete!`); } else { if (s.status === 'todo') s.status = 'doing'; save(); toast(`${c.done}/${ct} done · ${ct - c.done} to go`); } return; }
       if (t.spanId) { const sp = S.tasks.filter(x => x.spanId === t.spanId), dn = sp.filter(x => x.status === 'done').length;
         if (dn < sp.length) { if (s && s.status === 'todo') { s.status = 'doing'; save(); } toast(`Day ${t.spanIdx} of ${t.spanLen} done · ${dn}/${sp.length} so far`); return; } }
+      (t.extraSteps || []).forEach(([gi, si]) => { const og = goalById(gi), os = og && findStep(og, si); if (!os || os.status === 'done') return; if (stepTarget(os)) { if (stepCount(os).done >= stepTarget(os)) setStepStatus(og, os, 'done'); else if (os.status === 'todo') os.status = 'doing'; } else setStepStatus(og, os, 'done'); }); save();
       const all = [[g, s], ...(t.extraSteps || []).map(([gi, si]) => { const og = goalById(gi); return [og, og && findStep(og, si)]; })].filter(x => x[1] && x[1].status !== 'done');
       if (all.length) { all.forEach(([, st]) => { if (st.status === 'todo') st.status = 'doing'; }); save(); toast(all.length > 1 ? `${all.length} goal steps in progress` : 'Goal step in progress', all.length > 1 ? 'Mark all done' : 'Mark step done', () => { all.forEach(([gg, st]) => setStepStatus(gg, st, 'done')); save(); render(); }); }
     }
@@ -1666,7 +1681,7 @@ const ACT = {
   editStep: el => { const g = goalById(el.dataset.g); const p = g.phases.find(x => x.steps.some(s => s.id === el.dataset.s)); stepForm(g, p, findStep(g, el.dataset.s)); },
   cycleStep: el => { const g = goalById(el.dataset.g), s = findStep(g, el.dataset.s); setStepStatus(g, s, { todo: 'doing', doing: 'done', done: 'todo' }[s.status]); save(); render();
     if (s.status === 'done' && allSteps(g).every(x => x.status === 'done') && !g.achieved) toast('Every step is done', 'Mark goal achieved', () => achieve(g)); },
-  stepToDay: el => { const g = goalById(el.dataset.g), s = findStep(g, el.dataset.s); pickDateSheet('Add “' + s.title + '” to…', (d, n) => { addTaskFromStep(g, s, d, [], n); chainOffer(g, s, addDays(d, (n || 1) - 1)); }, today(), 'Add', stepDays(s)); },
+  stepToDay: el => { const g = goalById(el.dataset.g), s = findStep(g, el.dataset.s); pickDateSheet('Add “' + s.title + '” to…', d => setTimeout(() => stepConfirm(g, s, d), 0), today(), 'Next'); },
   achieveGoal: el => { const g = goalById(el.dataset.id); if (confirm('Mark “' + g.title + '” as achieved?')) achieve(g); },
   archiveGoal: el => { const g = goalById(el.dataset.id); formSheet({ title: 'Archive goal', values: {}, fields: [{ k: 'note', label: 'Why are you changing direction? (kept as a record)', type: 'textarea', rows: 4 }], onSave: v => { g.archived = true; g.archivedOn = today(); g.archiveNote = v.note; V.goals.id = null; } }); },
   restoreGoal: el => { const g = goalById(el.dataset.id); g.archived = false; g.achieved = ''; save(); render(); },
