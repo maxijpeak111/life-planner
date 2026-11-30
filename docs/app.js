@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.4';
+const VERSION = '3.5';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -230,7 +230,7 @@ function statsHtml(st) {
 /* ---------- view state ---------- */
 const V = {
   tab: 'today',
-  cal: { mode: 'week', date: today() },
+  cal: { mode: 'day', date: today() },
   goals: { h: 'path', p: 'all', id: null, archived: false },
   journal: { mode: 'daily', date: today(), week: weekStart(today()), month: monthKey(today()) },
   more: null
@@ -322,7 +322,8 @@ function backBtn(fallbackAct, fallbackLabel, extra = '') {
 
 function taskRow(t, opts = {}) {
   const g = t.goalId && goalById(t.goalId);
-  const meta = [t.spanLen ? `Day ${t.spanIdx}/${t.spanLen}` : '', detailSummary(t), t.time, fmtLen(t.length), opts.showDate ? fmt(t.date) : '', g ? '⛰ ' + g.title : '', t.note ? '✎ note' : ''].filter(Boolean).join(' · ');
+  const cs = g && t.stepId && findStep(g, t.stepId), ct = stepTarget(cs);
+  const meta = [t.spanLen ? `Day ${t.spanIdx}/${t.spanLen}` : '', ct ? `↻ ${Math.min(stepCount(cs).done, ct)}/${ct}` : '', detailSummary(t), t.time, fmtLen(t.length), opts.showDate ? fmt(t.date) : '', g ? '⛰ ' + g.title : '', t.note ? '✎ note' : ''].filter(Boolean).join(' · ');
   const url = t.app && appUrl(t.app);
   return `<div class="task ${t.status === 'done' ? 'done' : ''}" data-act="editTask" data-id="${t.id}">
 <button class="chk" data-act="toggleTask" data-id="${t.id}" aria-label="Mark done"></button>
@@ -359,7 +360,7 @@ function nudges() {
   if (!Object.keys(S.shifts).some(d => d >= weekStart(t) && d <= addDays(weekStart(t), 6))) out.push({ html: "This week's shifts aren't in yet", act: 'shiftWeek', v: weekStart(t), go: 'Add' });
   if (PENDING.length) out.push({ html: `<b>${PENDING.length} update${PENDING.length > 1 ? 's' : ''} from Claude</b> ready to add`, act: 'reviewUpdates', go: 'View' });
   const lb = S.lastBackup;
-  if ((!lb && S.created <= addDays(t, -14)) || (lb && lb <= addDays(t, -30))) out.push({ html: 'Time for a backup of your planner', act: 'exportBackup', go: 'Back up' });
+  if ((!lb && S.created <= addDays(t, -14)) || (lb && lb <= addDays(t, -30)) || (lb || '') < '2026-12-01') out.push({ html: 'Time for a backup of your planner', act: 'exportBackup', go: 'Back up' });
   if (S.vision.letter.text && S.vision.letter.unlock && S.vision.letter.unlock <= t && !S.vision.letter.opened) out.push({ html: '<b>Your letter to future you</b> has unlocked', act: 'moreLetter', go: 'Open' });
   return out;
 }
@@ -458,12 +459,12 @@ function habitTile(t) {
     const on = habitDone(h.id, t), n = streak(h.id);
     return `<div class="hrow2"><button class="hc ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${t}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(h.name)}">${on ? '✓' : ''}</button><span class="hn">${esc(h.name)}</span><span class="hd">${days.map(d => `<i class="${habitDone(h.id, d) ? 'on' : ''}"></i>`).join('')}</span><span class="hs ${n ? '' : 'none'}">${n ? '🔥 ' + n : '–'}</span></div>`; }).join('')}</div>`;
 }
-function upNextStep(g) { return allSteps(g).find(s => s.status !== 'done' && !(stepTask(s.id) && stepTask(s.id).status === 'open')) || null; }
+function upNextStep(g) { return allSteps(g).find(s => s.status !== 'done' && !stepFull(s)) || null; }
 function goalUpNext(g) {
   const cp = curPhase(g); if (!cp) return '';
   const left = allSteps(g).filter(s => s.status !== 'done'), next = left.slice(0, 3);
-  return `<div class="sect"><span class="grow">Up next · ${esc(cp.name)}</span></div><div class="list">${next.map(s => { const t = stepTask(s.id), d = stepDur(s), placed = t && t.status === 'open';
-    return `<div class="mrow"><div class="tt" data-act="stepInfo" data-g="${g.id}" data-s="${s.id}"><div class="title">${esc(s.title)}${s.why ? ' <span class="infoi">ⓘ</span>' : ''}</div><div class="meta">${placed ? '📅 ' + fmt(t.date) : 'Not placed'}${d ? ' · ' + esc(d) : ''}</div></div>${placed ? '' : `<button class="btn sm" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">＋ Day</button>`}</div>`; }).join('')}</div>${left.length > 3 ? `<div class="small muted" style="margin:6px 2px">${left.length - 3} more steps below</div>` : ''}`;
+  return `<div class="sect"><span class="grow">Up next · ${esc(cp.name)}</span></div><div class="list">${next.map(s => { const t = stepTask(s.id), d = stepDur(s), cm = countMeta(s), placed = cm ? stepFull(s) : t && t.status === 'open';
+    return `<div class="mrow"><div class="tt" data-act="stepInfo" data-g="${g.id}" data-s="${s.id}"><div class="title">${esc(s.title)}${s.why ? ' <span class="infoi">ⓘ</span>' : ''}</div><div class="meta">${cm ? esc(cm) : placed ? '📅 ' + fmt(t.date) : 'Not placed'}${d ? ' · ' + esc(d) : ''}</div></div>${placed ? '' : `<button class="btn sm" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">＋ Day</button>`}</div>`; }).join('')}</div>${left.length > 3 ? `<div class="small muted" style="margin:6px 2px">${left.length - 3} more steps below</div>` : ''}`;
 }
 /* repeating tasks, "X times a week" mode */
 function weekRepeats(ws) {
@@ -494,7 +495,7 @@ function repeatsPage() {
 /* Plan tab: the week, repeats to place, up next across goals (focus goals first) */
 function renderPlan() {
   const t = today(), ws = V.planWeek || weekStart(t), we = addDays(ws, 6);
-  let h = `<div class="page-top"><h2>Plan</h2><button class="btn sm" data-act="shiftWeek" data-v="${ws}">Shifts</button></div><div class="wrap" style="padding-top:4px">`;
+  let h = `<div class="page-top"><h2>Plan</h2><button class="btn sm" data-act="howWorks">ⓘ How it works</button><button class="btn sm" data-act="shiftWeek" data-v="${ws}">Shifts</button></div><div class="wrap small muted" style="padding-top:0;padding-bottom:0">Decide what goes on which day. Placed items then show in Calendar.</div><div class="wrap" style="padding-top:4px">`;
   h += `<div class="datenav"><button class="navb" data-act="planWeek" data-v="-7">‹</button><button class="lab" data-act="planWeek" data-v="0">${fmt(ws, { day: 'numeric', month: 'short' })} – ${fmt(we, { day: 'numeric', month: 'short' })}</button><button class="navb" data-act="planWeek" data-v="7">›</button></div>`;
   h += `<div class="list">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), ts = dayTasks(d), pl = dayPlans(d), sh = shiftText(d);
     return `<button class="mrow wk ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><b class="wkd">${fmt(d, { weekday: 'short', day: 'numeric' })}</b><div class="tt"><div class="meta">${sh ? '💼 ' + esc(sh) : '<span class="muted">Day off / no shift</span>'}${pl.length ? ' · ◆ ' + esc(pl[0].title) : ''}</div></div><span class="small muted">${ts.length ? ts.filter(x => x.status === 'done').length + '/' + ts.length : ''}</span></button>`; }).join('')}</div>`;
@@ -537,7 +538,7 @@ ${journalPrompt(t)}
 /* ----- Calendar ----- */
 function renderCal() {
   const c = V.cal;
-  let h = `<div class="page-top">${backBtn()}${HIST.length ? '<span style="flex:1"></span></div><div class="page-top" style="padding-top:0">' : ''}<h2>Calendar</h2></div><div class="wrap" style="padding-top:4px"><div class="seg">${['day', 'week', 'month', 'year'].map(m => `<button class="${c.mode === m ? 'on' : ''}" data-act="calMode" data-v="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>`;
+  let h = `<div class="page-top">${backBtn()}${HIST.length ? '<span style="flex:1"></span></div><div class="page-top" style="padding-top:0">' : ''}<h2>Calendar</h2><span style="flex:1"></span><button class="btn sm" data-act="howWorks">ⓘ</button></div><div class="wrap" style="padding-top:4px"><div class="seg">${['day', 'week', 'month', 'year'].map(m => `<button class="${c.mode === m ? 'on' : ''}" data-act="calMode" data-v="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>`;
   if (c.mode === 'day') h += calDay(); else if (c.mode === 'week') h += calWeek(); else if (c.mode === 'month') h += calMonth(); else h += calYear();
   return h + '</div>';
 }
@@ -605,7 +606,7 @@ function renderGoals() {
   let list = S.goals.filter(g => G.archived ? (g.archived || g.achieved) : (!g.archived && !g.achieved && g.horizon === G.h));
   if (G.p !== 'all') list = list.filter(g => g.pillars.includes(G.p));
   list.sort((a, b) => (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999') || a.title.localeCompare(b.title));
-  let h = `<div class="page-top"><h2>Goals</h2><button class="btn sm" data-act="newGoal">＋ Goal</button></div><div class="wrap" style="padding-top:4px">
+  let h = `<div class="page-top"><h2>Goals</h2><span style="flex:1"></span><button class="btn sm" data-act="howWorks">ⓘ</button><button class="btn sm" data-act="newGoal">＋ Goal</button></div><div class="wrap" style="padding-top:4px">
 <div class="seg">${[['path', '🧭 Path'], ['short', 'Short'], ['mid', 'Mid'], ['long', 'Long']].map(([k, l]) => `<button class="${!G.archived && G.h === k ? 'on' : ''}" data-act="goalH" data-v="${k}">${l}</button>`).join('')}</div>
 <div class="chips scroll" style="margin-top:10px"><button class="chip ${G.p === 'all' ? 'on' : ''}" data-act="goalP" data-v="all">All</button>${S.pillars.map(p => `<button class="chip ${G.p === p.id ? 'on' : ''}" data-act="goalP" data-v="${p.id}">${p.icon} ${esc(p.name)}</button>`).join('')}<button class="chip" data-act="managePillars">⚙︎ Pillars</button></div>`;
   h = h.replace(/<div class="seg">[\s\S]*?<\/div>\n/, '');
@@ -1012,13 +1013,42 @@ function goalPicker(d, gid) {
   }
   const g = goalById(gid); if (!g) return;
   const cp = curPhase(g);
-  openSheet(`<button class="back" data-act="fromGoals" data-v="${d}">‹ All goals</button><h3 style="margin-top:8px">${esc(g.title)}</h3><p class="small muted">Tap a step to add it to ${dl}.</p>${g.phases.map(p => { const open = p.steps.filter(s => s.status !== 'done'); if (!open.length) return ''; return `<details class="grp" ${p === cp ? 'open' : ''}><summary>${esc(p.name)}${p === cp ? ' <span class="muted">· now</span>' : ''} <span class="muted">(${open.length})</span></summary><div class="list">${open.map(s => `<button class="mrow" data-act="fgPick" data-g="${g.id}" data-s="${s.id}" data-v="${d}"><div class="tt"><div class="title">${esc(s.title)}</div><div class="meta">${(() => { const pt = S.tasks.find(t => t.stepId === s.id && t.status === 'open'); return pt ? '📅 Planned ' + fmt(pt.date) : s === nextUnplaced(g) ? '<b style="color:var(--accent-ink)">Next to place</b>' : STN[s.status]; })()}${stepDur(s) ? ' · ' + esc(stepDur(s)) : ''}</div></div><span class="chev">＋</span></button>`).join('')}</div></details>`; }).join('')}`);
+  openSheet(`<button class="back" data-act="fromGoals" data-v="${d}">‹ All goals</button><h3 style="margin-top:8px">${esc(g.title)}</h3><p class="small muted">Tap a step to add it to ${dl}.</p>${g.phases.map(p => { const open = p.steps.filter(s => s.status !== 'done'); if (!open.length) return ''; return `<details class="grp" ${p === cp ? 'open' : ''}><summary>${esc(p.name)}${p === cp ? ' <span class="muted">· now</span>' : ''} <span class="muted">(${open.length})</span></summary><div class="list">${open.map(s => `<button class="mrow" data-act="fgPick" data-g="${g.id}" data-s="${s.id}" data-v="${d}"><div class="tt"><div class="title">${esc(s.title)}</div><div class="meta">${(() => { const pt = S.tasks.find(t => t.stepId === s.id && t.status === 'open'); if (stepTarget(s)) return esc(countMeta(s)); return pt ? '📅 Planned ' + fmt(pt.date) : s === nextUnplaced(g) ? '<b style="color:var(--accent-ink)">Next to place</b>' : STN[s.status]; })()}${stepDur(s) ? ' · ' + esc(stepDur(s)) : ''}</div></div><span class="chev">＋</span></button>`).join('')}</div></details>`; }).join('')}`);
 }
+function relSim(a, b) { const x = sigWords(a), y = sigWords(b); let n = 0; x.forEach(w => { if (y.has(w)) n++; }); const u = new Set([...x, ...y]).size; return { n, j: u ? n / u : 0 }; }
 function stepConfirm(g, s, d) {
-  const rel = relatedSteps(g, s);
+  const rel = relatedSteps(g, s).filter(([o, x, n]) => n >= 99 || relSim(s.title, x.title).n >= 2).slice(0, 4);
   const sd = stepDays(s);
   if (!rel.length && sd < 2) { addTaskFromStep(g, s, d); chainOffer(g, s, d); return; }
-  openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3>${rel.length ? '<div class="lbl">Also counts toward (optional)</div><p class="small muted">Tick any step this also moves forward — finishing the task ticks them all.</p>' : ''}${rel.length ? '' : '<p class="small muted">This step looks like it runs for several days.</p>'}${rel.map(([o, x]) => `<label class="check"><input type="checkbox" data-also="${o.id}|${x.id}"> <span>${esc(x.title)}<br><span class="small muted">${esc(o.title)}</span></span></label>`).join('')}<label>Every day for how many days?<input type="number" id="sc_days" min="1" max="31" value="${sd}"></label><p class="small muted">From ${fmt(d)}. 1 = just that day.</p><div class="row-btns"><button class="btn primary" data-act="stepAdd" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Add</button></div>`);
+  const relRow = ([o, x]) => { const pt = !stepTarget(x) && S.tasks.find(t => (t.stepId === x.id || (t.extraSteps || []).some(e => e[1] === x.id)) && t.status === 'open'), sm = relSim(s.title, x.title), dm = pt ? 'skip' : (sm.j >= 0.5 && sm.n >= 2 ? 'same' : 'skip');
+    return `<div class="card relrow" data-rel="${o.id}|${x.id}" data-mode="${dm}"><div style="font-weight:600">${esc(x.title)}</div><div class="small muted">${esc(o.title)}${pt ? ' · 📅 already on ' + fmt(pt.date) : ''}</div><div class="chips" style="margin-top:8px">${[['skip', 'Not this'], ['same', 'Same task'], ['own', 'Own task']].map(([m, l]) => `<button class="chip ${m === dm ? 'on' : ''}" data-act="relMode" data-m="${m}">${l}</button>`).join('')}</div></div>`; };
+  openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3>${rel.length ? `<div class="lbl">Steps in your other goals that look related</div><p class="small muted"><b>Same task</b> — it's really the same job: one task on ${fmt(d)}, and ticking it moves both goals. <b>Own task</b> — a different job: it's added to your calendar on ${fmt(d)} as its own task. <b>Not this</b> — leave it.</p>${rel.map(relRow).join('')}` : '<p class="small muted">This step looks like it runs for several days.</p>'}${stepTarget(s) ? `<p class="small muted">Count step: adds one (${esc(countMeta(s))}) on ${fmt(d)}.</p>` : `<label>Every day for how many days?<input type="number" id="sc_days" min="1" max="31" value="${sd}"></label><p class="small muted">From ${fmt(d)}. 1 = just that day.</p>`}<div class="row-btns"><button class="btn primary" data-act="stepAdd" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Add</button></div>`);
+}
+function howSheet() {
+  openSheet(`<h3>How the planner fits together</h3>
+<div class="lbl">Goals → steps</div><div class="card para small">Each goal is a ladder of small <b>steps</b> in phases. A step is one real job (e.g. “Film and submit the session assignment”). One step = <b>one task</b> on one day. To change its day, <b>Move</b> it — don't add it again.</div>
+<div class="lbl">Three kinds of step</div><div class="card para small"><b>One-off</b> — done once. Ticking its task offers “Mark step done”.<br><b>Multi-day</b> — e.g. “for a week”: one task on each day (Day 3/7), done when all are ticked.<br><b>Count</b> — e.g. “Complete 15 triathlon sessions”: place it as many times as you like; each tick adds 1 (↻ 4/15) and it finishes itself at 15.</div>
+<div class="lbl">Plan tab = deciding</div><div class="card para small">Where you <b>put things onto days</b>: this week's repeating tasks to place, and the next step of every goal that isn't on a day yet (＋ Day). Use it on Saturday/Sunday to set up the week.</div>
+<div class="lbl">Calendar tab = seeing</div><div class="card para small">What is <b>already on</b> each day: shifts, plans and tasks. It opens on today; tap Week/Month/Year to zoom out. Tap anything to edit or move it.</div>
+<div class="lbl">Today tab = doing</div><div class="card para small">Today's overview, habits and why today's tasks matter. Tick tasks here.</div>
+<div class="lbl">Related steps in other goals</div><div class="card para small">When you place a step, the app may show steps in your other goals that look related. <b>Same task</b> = it's the same job, so one task moves both goals. <b>Own task</b> = a different job, added to your calendar as its own task. <b>Not this</b> = ignore.</div>
+<div class="row-btns"><button class="btn primary" data-act="closeSheet">Got it</button></div>`);
+}
+/* one-off clean-up (v3.5): merge duplicate copies of the same goal step / a typed copy of a goal-step task */
+function dedupeTasks() {
+  if (S.dedupe1) return 0; S.dedupe1 = today();
+  const ok = t => t.status === 'open' && t.kind !== 'plan' && !t.spanId && !t.recurringId && !t.prepFor;
+  const tgt = t => { const g = t.goalId && goalById(t.goalId), st = g && t.stepId && findStep(g, t.stepId); return stepTarget(st); };
+  const list = S.tasks.filter(ok).sort((a, b) => ((b.stepId ? 1 : 0) - (a.stepId ? 1 : 0)) || a.date.localeCompare(b.date)), gone = new Set(), log = [];
+  list.forEach(k => { if (gone.has(k.id) || !k.stepId || tgt(k)) return;
+    list.forEach(o => { if (o === k || gone.has(o.id) || tgt(o)) return; const same = o.stepId && o.stepId === k.stepId, near = Math.abs(pd(o.date) - pd(k.date)) <= 10 * 864e5, r = relSim(k.title, o.title);
+      if (!(same || (near && r.j >= 0.5 && r.n >= 2))) return;
+      if (o.stepId && o.stepId !== k.stepId && !(k.extraSteps || []).some(x => x[1] === o.stepId)) k.extraSteps = [...(k.extraSteps || []), [o.goalId, o.stepId]];
+      (o.extraSteps || []).forEach(x => { if (x[1] !== k.stepId && !(k.extraSteps || []).some(y => y[1] === x[1])) k.extraSteps = [...(k.extraSteps || []), x]; });
+      if (o.note && !(k.note || '').includes(o.note)) k.note = [k.note, o.note].filter(Boolean).join('\n');
+      if (o.priority) k.priority = true;
+      o.status = 'dropped'; o.droppedOn = today(); o.dupOf = k.id; gone.add(o.id); log.push({ kept: k.title + ' (' + k.date + ')', removed: o.title + ' (' + o.date + ')' }); }); });
+  S.dedupeLog = log; return log.length;
 }
 const PICK_ACTS = {
   gpGoal: el => goalPicker(el.dataset.v || today(), el.dataset.g),
@@ -1030,7 +1060,13 @@ const PICK_ACTS = {
     let placed = 0; if ($('#qs_mile') && $('#qs_mile').classList.contains('on')) { const mp = { id: uid(), name: 'Milestones', steps: [] }; milestones(g).forEach(([t, dd]) => { const st = { id: uid(), title: t, status: 'todo' }; mp.steps.push(st); addTaskFromStep(g, st, dd); placed++; }); g.phases.push(mp); }
     save(); toast(`${lines.length + placed} step${lines.length + placed === 1 ? '' : 's'} added${placed ? ` · ${placed} check-ins on the calendar` : ''}`);
     if (d) goalPicker(d, g.id); else { closeSheet(); render(); } },
-  stepAdd: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const extra = [...document.querySelectorAll('[data-also]')].filter(c => c.checked).map(c => c.dataset.also.split('|')); const n = $('#sc_days') ? +$('#sc_days').value || 1 : 1; addTaskFromStep(g, s, el.dataset.v, extra, n); if (extra.length) toast(`Counts for ${extra.length + 1} goals`); chainOffer(g, s, addDays(el.dataset.v, n - 1)); },
+  relMode: el => { const r = el.closest('.relrow'); r.dataset.mode = el.dataset.m; r.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); },
+  stepAdd: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const d = el.dataset.v, rows = [...document.querySelectorAll('.relrow')].map(r => [r.dataset.mode, r.dataset.rel.split('|')]);
+    const extra = rows.filter(([m]) => m === 'same').map(([, x]) => x), own = rows.filter(([m]) => m === 'own').map(([, x]) => x); const n = $('#sc_days') ? +$('#sc_days').value || 1 : 1;
+    addTaskFromStep(g, s, d, extra, n);
+    let added = 0; own.forEach(([gi, si]) => { const og = goalById(gi), os = og && findStep(og, si); if (!os) return; if (!stepTarget(os) && S.tasks.some(t => t.stepId === os.id && t.status === 'open')) return; addTaskFromStep(og, os, d); added++; });
+    if (added) setTimeout(() => toast(`Also added ${added} separate task${added > 1 ? 's' : ''} to ${fmt(d)}`), 2400);
+    chainOffer(g, s, addDays(d, n - 1)); },
   habitSheet: el => { const d = (el && el.dataset && el.dataset.v) || today(), hs = activeHabits();
     openSheet(`<h3 id="hb_sheet">Habits · ${d === today() ? 'today' : fmt(d)}</h3>${hs.length ? `<div class="list">${hs.map(h => { const on = habitDone(h.id, d), n = streak(h.id); return `<button class="mrow hrow ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${d}"><span class="hk">${on ? '✓' : ''}</span><div class="tt"><div class="title">${esc(h.name)}</div>${n ? `<div class="meta">🔥 ${n} day streak</div>` : ''}</div></button>`; }).join('')}</div>` : '<div class="card empty">No habits yet.</div>'}<div class="row-btns"><button class="btn" data-act="moreGo" data-v="habits">Manage habits</button><button class="btn primary" data-act="closeSheet">Done</button></div>`); }
 };
@@ -1083,11 +1119,14 @@ function dayBlocks(d, emptyMsg = 'Nothing planned yet. Tap ＋, add a goal step 
 function stepTask(sid) { return S.tasks.filter(t => (t.stepId === sid || (t.extraSteps || []).some(x => x[1] === sid)) && t.status !== 'dropped').sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || a.date.localeCompare(b.date))[0] || null; }
 function nextUnplaced(g, afterSid) {
   const st = allSteps(g); let i = afterSid ? st.findIndex(s => s.id === afterSid) + 1 : 0;
-  for (; i < st.length; i++) { const s = st[i]; if (s.status !== 'done' && !S.tasks.some(t => t.stepId === s.id && t.status === 'open')) return s; }
+  for (; i < st.length; i++) { const s = st[i]; if (s.status !== 'done' && !stepFull(s)) return s; }
   return null;
 }
 function nextDayOff(from, limit = 28) { for (let i = 1; i <= limit; i++) { const d = addDays(from, i); if (dayType(d) === 'off') return d; } return null; }
 function chainOffer(g, s, d) {
+  const ct = stepTarget(s);
+  if (ct && !stepFull(s)) { const c = stepCount(s), off = nextDayOff(d), opts = [off ? ['Next day off', off] : null, ['+1 day', addDays(d, 1)], ['+2 days', addDays(d, 2)], ['Next Monday', addDays(weekStart(d), 7)]].filter(Boolean);
+    openSheet(`<h3>✓ Placed on ${fmt(d)}</h3><p class="small muted">${esc(s.title)} · ${c.done + c.planned}/${ct} placed or done. Place another one?</p><div class="chips" style="margin-top:12px">${opts.map(([l, dd]) => `<button class="chip" data-act="chainPlace" data-g="${g.id}" data-s="${s.id}" data-v="${dd}">${l} · ${fmt(dd, { weekday: 'short', day: 'numeric' })}</button>`).join('')}<button class="chip" data-act="chainPick" data-g="${g.id}" data-s="${s.id}" data-v="${d}">Pick date…</button></div><div class="row-btns"><button class="btn" data-act="closeSheetRender">Done for now</button></div>`); return; }
   const nx = nextUnplaced(g, s.id);
   if (!nx) { closeSheet(); render(); toast('Added to ' + (d === today() ? 'today' : fmt(d))); return; }
   const off = nextDayOff(d), mon = addDays(weekStart(d), 7);
@@ -1106,14 +1145,14 @@ function stepDur(s) { return s.dur || (s.mins ? fmtLen(s.mins) : ''); }
 function storyHtml(g) {
   if (!allSteps(g).length) return '';
   const cp = curPhase(g);
-  const row = s => { const t = stepTask(s.id); const when = s.status === 'done' ? (s.doneOn ? fmt(s.doneOn) : 'Done') : t && t.status === 'open' ? fmt(t.date) : ''; const cls = s.status === 'done' ? 'done' : t && t.status === 'open' ? (t.date < today() ? 'late' : 'plan') : 'todo'; const d = stepDur(s);
+  const row = s => { const cm = countMeta(s); if (cm && s.status !== 'done') { const d0 = stepDur(s), full = stepFull(s); return `<div class="sty sty-${stepCount(s).done ? 'plan' : 'todo'}"><span class="sd"></span><div class="tt" data-act="stepInfo" data-g="${g.id}" data-s="${s.id}"><div class="title">${esc(s.title)}${s.why ? ' <span class="infoi">ⓘ</span>' : ''}</div><div class="meta">${esc(cm)}${d0 ? ' · ' + esc(d0) : ''}</div></div>${full ? '' : `<button class="btn sm" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">＋ Place</button>`}</div>`; } const t = stepTask(s.id); const when = s.status === 'done' ? (s.doneOn ? fmt(s.doneOn) : 'Done') : t && t.status === 'open' ? fmt(t.date) : ''; const cls = s.status === 'done' ? 'done' : t && t.status === 'open' ? (t.date < today() ? 'late' : 'plan') : 'todo'; const d = stepDur(s);
     return `<div class="sty sty-${cls}"><span class="sd"></span><div class="tt" data-act="stepInfo" data-g="${g.id}" data-s="${s.id}"><div class="title">${esc(s.title)}${s.why ? ' <span class="infoi">ⓘ</span>' : ''}</div><div class="meta">${cls === 'done' ? '✓ ' + when : cls === 'plan' ? '📅 ' + when : cls === 'late' ? '⚠ was ' + when : 'Not placed'}${d ? ' · ' + esc(d) : ''}</div></div>${cls === 'todo' ? `<button class="btn sm" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">Place</button>` : cls === 'plan' || cls === 'late' ? `<button class="btn sm" data-act="stepMove" data-id="${t.id}">Move</button>` : ''}</div>`; };
   return `<div class="sect">All phases</div>${g.phases.map(p => { if (!p.steps.length) return ''; const done = p.steps.filter(x => x.status === 'done').length, all = done === p.steps.length;
     return `<details class="story"><summary><span class="grow">${all ? '✓ ' : ''}${esc(p.name)}</span><span class="small muted">${done}/${p.steps.length}</span></summary>${p.steps.map(row).join('')}</details>`; }).join('')}`;
 }
 const DAYS_ACTS = {
   stepInfo: el => { const g = goalById(el.dataset.g), st = g && findStep(g, el.dataset.s); if (!st) return; const t = stepTask(st.id), d = stepDur(st);
-    openSheet(`<h3>${esc(st.title)}</h3><div class="small muted">${esc(g.title)}${d ? ' · ' + esc(d) : ''} · ${STN[st.status]}${t && t.status === 'open' ? ' · 📅 ' + fmt(t.date) : ''}</div>${st.why ? `<div class="lbl">Why</div><div class="card para">${esc(st.why)}</div>` : ''}${st.source ? `<div class="lbl">Source</div><div class="card small">${linkify(st.source)}</div>` : ''}${st.note ? `<div class="lbl">Note</div><div class="card para">${esc(st.note)}</div>` : ''}<div class="row-btns">${st.status !== 'done' && !(t && t.status === 'open') ? `<button class="btn" data-act="stepToDay" data-g="${g.id}" data-s="${st.id}">Place on a day</button>` : ''}${t && t.status === 'open' ? `<button class="btn" data-act="stepUnplace" data-id="${t.id}">Unplace</button><button class="btn" data-act="stepMove" data-id="${t.id}">Move date</button>` : ''}<button class="btn" data-act="editStep" data-g="${g.id}" data-s="${st.id}">Edit</button></div>`); },
+    openSheet(`<h3>${esc(st.title)}</h3><div class="small muted">${esc(g.title)}${d ? ' · ' + esc(d) : ''} · ${STN[st.status]}${countMeta(st) ? ' · ' + esc(countMeta(st)) : t && t.status === 'open' ? ' · 📅 ' + fmt(t.date) : ''}</div>${countMeta(st) ? '<p class="small muted">A count step: place it as many times as you like. Each one you tick adds 1. It finishes itself when you reach the number.</p>' : ''}${st.why ? `<div class="lbl">Why</div><div class="card para">${esc(st.why)}</div>` : ''}${st.source ? `<div class="lbl">Source</div><div class="card small">${linkify(st.source)}</div>` : ''}${st.note ? `<div class="lbl">Note</div><div class="card para">${esc(st.note)}</div>` : ''}<div class="row-btns">${st.status !== 'done' && (stepTarget(st) ? !stepFull(st) : !(t && t.status === 'open')) ? `<button class="btn" data-act="stepToDay" data-g="${g.id}" data-s="${st.id}">Place on a day</button>` : ''}${t && t.status === 'open' && !stepTarget(st) ? `<button class="btn" data-act="stepUnplace" data-id="${t.id}">Unplace</button><button class="btn" data-act="stepMove" data-id="${t.id}">Move date</button>` : ''}<button class="btn" data-act="editStep" data-g="${g.id}" data-s="${st.id}">Edit</button></div>`); },
   chainPlace: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s), d = el.dataset.v; if (!s) return; addTaskFromStep(g, s, d); chainOffer(g, s, d); },
   chainPick: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; pickDateSheet('Place “' + s.title + '” on…', d => { addTaskFromStep(g, s, d); chainOffer(g, s, d); }, addDays(el.dataset.v, 1)); },
   closeSheetRender: () => { closeSheet(); render(); },
@@ -1336,9 +1375,8 @@ function itRefresh(full) {
     if (fromP('priority')) chips.push(`<span class="pchip">★ Priority<button data-act="itIgn" data-v="priority">✕</button></span>`);
   }
   $('#it_parse').innerHTML = chips.length ? `<span class="small muted">Understood:</span> ${chips.join('')}` : (IT.isNew ? `<span class="small muted">${plan ? 'Type it with its day and time, like “gym class fri 6pm”.' : IT.cat === 'T' ? 'Leave blank and it names itself from what you pick below.' : 'You can type a day, time or length too, like “thu 30m”.'}</span>` : '');
-  let days = ''; for (let i = 0; i < 7; i++) { const d = addDays(t, i); days += `<button class="chip ${v.date === d ? 'on' : ''}" data-act="itDay" data-v="${d}">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmt(d, { weekday: 'short', day: 'numeric' })}</button>`; }
   const other = v.date < t || v.date > addDays(t, 6);
-  days += `<button class="chip ${other ? 'on' : ''}" data-act="itPickDate">${other ? fmt(v.date) : 'Pick date…'}</button>`;
+  let days = `<label class="chip datechip ${other ? 'on' : ''}">📅 ${other ? fmt(v.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Any date…'}<input type="date" data-it="date" value="${v.date || ''}" aria-label="Pick any date"></label>`; for (let i = 0; i < 7; i++) { const d = addDays(t, i); days += `<button class="chip ${v.date === d ? 'on' : ''}" data-act="itDay" data-v="${d}">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmt(d, { weekday: 'short', day: 'numeric' })}</button>`; }
   $('#it_days').innerHTML = days;
   $('#it_morebtn').textContent = IT.more ? '− Fewer details' : (plan ? '＋ More (exact date, goal)' : '＋ More (exact date & time, goal, open an app)');
   $('#it_save').textContent = IT.isNew ? (plan ? 'Add plan' : 'Add ' + CATS[IT.cat].name.toLowerCase()) : 'Save';
@@ -1446,6 +1484,8 @@ const IT_ACTS = ({
     if (plan) { it.priority = false; it.length = ''; it.app = ''; it.cat = it.cat || 'social'; it.prep = it.prep || []; if (it.allDay) { it.time = ''; it.end = ''; } }
     if (it.time && (!it.slot || it.slot === 'any' || plan)) { const hh = Number(it.time.slice(0, 2)); it.slot = hh < 12 ? 'am' : hh < 17 ? 'pm' : 'eve'; }
     if (!it.date) it.date = today();
+    if (IT.isNew && !plan && !it.stepId && !IT.dupOk) { const dup = S.tasks.find(x => x.status === 'open' && x.kind !== 'plan' && (x.stepId || x.goalId) && !x.spanId && Math.abs(pd(x.date) - pd(it.date)) <= 7 * 864e5 && (() => { const r = relSim(x.title, title); return r.j >= 0.5 && r.n >= 2; })());
+      if (dup && !confirm(`You already have “${dup.title}” on ${fmt(dup.date)} from your goals. Add another copy anyway?\n\nTip: tap Cancel and move that one instead, so you only have one.`)) return; }
     const i = S.tasks.findIndex(x => x.id === it.id);
     if (i >= 0) S.tasks[i] = it; else S.tasks.push(it);
     if (plan && prepToDay) { const pd0 = addDays(it.date, -1) < today() ? today() : addDays(it.date, -1); it.prep.filter(x => !x.done && !S.tasks.some(t => t.prepId === x.id && t.status !== 'dropped')).forEach(x => S.tasks.push(normTask({ title: x.text + ' — for ' + title, date: pd0, tag: 'P', prepFor: it.id, prepId: x.id }))); }
@@ -1487,7 +1527,13 @@ function toast(msg, label, fn) {
 }
 function setStepStatus(g, s, st) { s.status = st; s.doneOn = st === 'done' ? today() : (st === 'todo' ? '' : s.doneOn || ''); }
 /* how many days in a row a step usually runs for, from its title ("for a week", "7 days in a row", "2 weeks") */
-function stepDays(s) { if (s.days) return s.days; const t = s.title || ''; let m = t.match(/(\d+)\s*days?\b/i); if (m && +m[1] > 1 && +m[1] <= 31) return +m[1]; m = t.match(/(\d+|two|three)\s*weeks?\b/i); if (m) return 7 * ({ two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]); if (/(full|whole|for a|for one|this|a full|1)\s*week|every day this week|each day this week/i.test(t)) return 7; return 1; }
+function stepDays(s) { if (s.days) return s.days; if (stepTarget(s)) return 1; const t = s.title || ''; let m = t.match(/(\d+)\s*days?\b/i); if (m && +m[1] > 1 && +m[1] <= 31) return +m[1]; m = t.match(/(\d+|two|three)\s*weeks?\b/i); if (m) return 7 * ({ two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]); if (/(full|whole|for a|for one|this|a full|1)\s*week|every day this week|each day this week/i.test(t)) return 7; return 1; }
+/* count steps: "Complete 15 triathlon sessions" can be placed again and again; each ticked task counts, the step is done at the target */
+function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.match(/\b(\d{1,3})\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
+function stepCount(s) { const ts = S.tasks.filter(t => t.status !== 'dropped' && (t.stepId === s.id || (t.extraSteps || []).some(x => x[1] === s.id))); return { done: ts.filter(t => t.status === 'done').length + (+s.countAdj || 0), planned: ts.filter(t => t.status === 'open').length }; }
+/* true when a step needs nothing more placing: a normal step with an open task, or a count step with enough planned + done */
+function stepFull(s) { const n = stepTarget(s); if (!n) return S.tasks.some(t => t.stepId === s.id && t.status === 'open'); const c = stepCount(s); return c.done + c.planned >= n; }
+function countMeta(s) { const n = stepTarget(s); if (!n) return ''; const c = stepCount(s); return `↻ ${Math.min(c.done, n)}/${n} done${c.planned ? ' · ' + c.planned + ' planned' : ''}`; }
 function addTaskFromStep(g, s, date, extra = [], days = 1) {
   const p = pillarById(g.pillars[0]), n = Math.max(1, Math.min(31, +days || 1)), span = n > 1 ? uid() : '';
   for (let i = 0; i < n; i++) S.tasks.push(normTask({ title: s.title, date: addDays(date, i), tag: p ? p.tag : 'P', goalId: g.id, stepId: s.id, ...(span ? { spanId: span, spanIdx: i + 1, spanLen: n } : {}), ...(s.mins && s.mins <= 240 ? { length: s.mins } : {}), ...(extra.length ? { extraSteps: extra } : {}) }));
@@ -1496,15 +1542,15 @@ function addTaskFromStep(g, s, date, extra = [], days = 1) {
   save();
 }
 function pickDateSheet(title, onPick, init = today(), okLabel = 'Add', span = 0) {
-  openSheet(`<h3>${esc(title)}</h3><div class="chips"><button class="chip" data-act="pdQuick" data-v="${today()}">Today</button><button class="chip" data-act="pdQuick" data-v="${addDays(today(), 1)}">Tomorrow</button><button class="chip" data-act="pdQuick" data-v="${addDays(weekStart(today()), 7)}">Next Monday</button></div><label>${span ? 'Start date' : 'Or pick a date'}<input type="date" id="pd_date" value="${init}"></label>${span ? `<label>Every day for how many days?<input type="number" id="pd_days" min="1" max="31" value="${span}"></label><p class="small muted">1 = just that day. 7 = a week in a row: it sits on every day and the step is done when all days are ticked.</p>` : ''}<div class="row-btns"><button class="btn primary" data-act="pdOk">${okLabel}</button></div>`);
+  openSheet(`<h3>${esc(title)}</h3><div class="chips"><button class="chip" data-act="pdQuick" data-v="${today()}">Today</button><button class="chip" data-act="pdQuick" data-v="${addDays(today(), 1)}">Tomorrow</button><button class="chip" data-act="pdQuick" data-v="${addDays(weekStart(today()), 7)}">Next Monday</button><button class="chip" data-act="pdQuick" data-v="${addDays(init > today() ? init : today(), 7)}">+1 week</button><button class="chip" data-act="pdQuick" data-v="${addDays(init > today() ? init : today(), 14)}">+2 weeks</button></div><label>${span ? 'Start date' : 'Or pick a date'}<input type="date" id="pd_date" value="${init}"></label>${span ? `<label>Every day for how many days?<input type="number" id="pd_days" min="1" max="31" value="${span}"></label><p class="small muted">1 = just that day. 7 = a week in a row: it sits on every day and the step is done when all days are ticked.</p>` : ''}<div class="row-btns"><button class="btn primary" data-act="pdOk">${okLabel}</button></div>`);
   PD = onPick;
 }
 let PD = null;
 
 const ACT = {
-  tab: el => { HIST.length = 0; if (el.dataset.v === 'goals') V.goals.id = null; if (el.dataset.v === 'more' && V.tab === 'more') V.more = null; if (el.dataset.v === 'calendar' && V.tab === 'calendar' && V.cal.mode === 'day') V.cal.mode = 'week'; go(el.dataset.v); },
+  tab: el => { HIST.length = 0; if (el.dataset.v === 'goals') V.goals.id = null; if (el.dataset.v === 'more' && V.tab === 'more') V.more = null; if (el.dataset.v === 'calendar' && V.tab === 'calendar' && V.cal.mode === 'day') V.cal.mode = 'week'; else if (el.dataset.v === 'calendar' && V.tab !== 'calendar') { V.cal.mode = 'day'; V.cal.date = today(); } go(el.dataset.v); },
   back: () => { const h = HIST.pop(); if (!h) return; Object.assign(V, h.v); render(); window.scrollTo(0, h.y || 0); },
-  closeSheet, link: () => true,
+  closeSheet, link: () => true, howWorks: () => howSheet(),
   newTask: () => taskSheet(null),
   planWeek: el => { const v = +el.dataset.v; V.planWeek = v ? addDays(V.planWeek || weekStart(today()), v) : weekStart(today()); render(); },
   planAll: () => { V.planAll = true; render(); },
@@ -1521,8 +1567,11 @@ const ACT = {
     t.status = t.status === 'done' ? 'open' : 'done'; t.doneAt = t.status === 'done' ? Date.now() : '';
     if (t.prepFor) { const pl = S.tasks.find(x => x.id === t.prepFor), pi = pl && (pl.prep || []).find(x => x.id === t.prepId); if (pi) pi.done = t.status === 'done'; }
     save(); render();
+    if (t.status === 'open' && t.goalId && t.stepId) { const g0 = goalById(t.goalId), s0 = g0 && findStep(g0, t.stepId), c0 = stepTarget(s0); if (c0 && s0.status === 'done' && stepCount(s0).done < c0) { s0.status = 'doing'; s0.doneOn = ''; save(); render(); } }
     if (t.status === 'done' && t.goalId && t.stepId) {
       const g = goalById(t.goalId), s = g && findStep(g, t.stepId);
+      const ct = stepTarget(s);
+      if (ct && s.status !== 'done') { const c = stepCount(s); if (c.done >= ct) { setStepStatus(g, s, 'done'); save(); render(); toast(`🏁 ${s.title.slice(0, 40)} — ${ct}/${ct} complete!`); } else { if (s.status === 'todo') s.status = 'doing'; save(); toast(`${c.done}/${ct} done · ${ct - c.done} to go`); } return; }
       if (t.spanId) { const sp = S.tasks.filter(x => x.spanId === t.spanId), dn = sp.filter(x => x.status === 'done').length;
         if (dn < sp.length) { if (s && s.status === 'todo') { s.status = 'doing'; save(); } toast(`Day ${t.spanIdx} of ${t.spanLen} done · ${dn}/${sp.length} so far`); return; } }
       const all = [[g, s], ...(t.extraSteps || []).map(([gi, si]) => { const og = goalById(gi); return [og, og && findStep(og, si)]; })].filter(x => x[1] && x[1].status !== 'done');
@@ -1565,7 +1614,7 @@ const ACT = {
   openMonthly: el => nav(() => { V.journal.mode = 'monthly'; V.journal.month = el.dataset.v || monthKey(today()); V.tab = 'journal'; }),
   fromGoals: el => goalPicker(el.dataset.v || today()),
   fgPick: el => { const g = goalById(el.dataset.g), s = g && findStep(g, el.dataset.s); if (!s) return; const d = el.dataset.v, pt = S.tasks.find(t => t.stepId === s.id && t.status === 'open');
-    if (pt && pt.date !== d) { openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3><p class="small muted">Already planned for ${fmt(pt.date)}.</p><div class="row-btns"><button class="btn" data-act="stepUnplace" data-id="${pt.id}">Unplace</button><button class="btn primary" data-act="stepMoveHere" data-id="${pt.id}" data-v="${d}">Move to ${d === today() ? 'today' : fmt(d)}</button></div>`); return; }
+    if (pt && pt.date !== d && !stepTarget(s)) { openSheet(`<button class="back" data-act="gpGoal" data-g="${g.id}" data-v="${d}">‹ ${esc(g.title)}</button><h3 style="margin-top:8px">${esc(s.title)}</h3><p class="small muted">Already planned for ${fmt(pt.date)}.</p><div class="row-btns"><button class="btn" data-act="stepUnplace" data-id="${pt.id}">Unplace</button><button class="btn primary" data-act="stepMoveHere" data-id="${pt.id}" data-v="${d}">Move to ${d === today() ? 'today' : fmt(d)}</button></div>`); return; }
     stepConfirm(g, s, d); },
   applyTemplate: el => { const d = el.dataset.v, groups = {}; S.templates.forEach(t => { const m = t.name.match(/^(.+?) · (.+)$/), g = m ? m[1] : 'Day templates'; (groups[g] = groups[g] || []).push([t, m ? m[2] : t.name]); });
     openSheet(`<h3>Use a template for ${d === today() ? 'today' : fmt(d)}</h3>${Object.entries(groups).map(([g, ts]) => `<details class="grp" ${Object.keys(groups).length < 2 ? 'open' : ''}><summary>${esc(g)} <span class="muted">(${ts.length})</span></summary><div class="list">${ts.map(([t, nm]) => `<button class="mrow" data-act="tplApply" data-id="${t.id}" data-v="${d}"><div class="tt"><div class="title">${esc(nm)}</div><div class="meta">${t.items.map(i => i.title).join(' · ')}</div></div></button>`).join('')}</div></details>`).join('')}<p class="small muted">Tasks already on that day are kept. You can edit templates in More → Templates.</p>`); },
@@ -1707,8 +1756,8 @@ function goalForm(g, opt = {}) {
     onDelete: g ? () => { S.goals = S.goals.filter(x => x !== g); S.goals.forEach(x => x.feeds = x.feeds.filter(f => f !== g.id)); S.tasks.forEach(t => { if (t.goalId === g.id) { t.goalId = ''; t.stepId = ''; } }); V.goals.id = null; } : null });
 }
 function stepForm(g, p, s) {
-  formSheet({ title: s ? 'Step' : 'New step', values: s || { status: 'todo' },
-    fields: [{ k: 'title', label: 'Step' }, { k: 'status', label: 'Status', type: 'select', options: Object.entries(STN).map(([v, l]) => ({ v, l })) }, { k: 'why', label: 'Why this step', type: 'textarea' }, { k: 'source', label: 'Source', type: 'textarea', rows: 2 }, { k: 'note', label: 'Your notes', type: 'textarea' }],
+  formSheet({ title: s ? 'Step' : 'New step', values: s ? { ...s, target: s.target || stepTarget(s) || '' } : { status: 'todo' },
+    fields: [{ k: 'title', label: 'Step' }, { k: 'status', label: 'Status', type: 'select', options: Object.entries(STN).map(([v, l]) => ({ v, l })) }, { k: 'target', label: 'Times to complete (for count steps like “15 sessions” — leave blank for a one-off)', type: 'number' }, { k: 'countAdj', label: 'Already done before you started counting', type: 'number' }, { k: 'why', label: 'Why this step', type: 'textarea' }, { k: 'source', label: 'Source', type: 'textarea', rows: 2 }, { k: 'note', label: 'Your notes', type: 'textarea' }],
     onSave: v => { if (!v.title.trim()) { toast('Name the step'); return false; } if (s) { const was = s.status; Object.assign(s, v); if (was !== v.status) setStepStatus(g, s, v.status); } else { const ns = { id: uid(), ...v }; if (v.status === 'done') ns.doneOn = today(); p.steps.push(ns); } },
     onDelete: s ? () => { p.steps = p.steps.filter(x => x !== s); } : null,
     extra: s ? `<div class="row-btns"><button class="btn" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">＋ Add to a day</button></div>` : '' });
@@ -1979,7 +2028,9 @@ window.addEventListener('pagehide', save);
 
 /* ---------- start ---------- */
 load();
-S.lastOpen = today(); save();
+S.lastOpen = today();
+try { if (!S.dedupe1) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const nd = dedupeTasks(); if (nd) setTimeout(() => toast(`Tidied ${nd} duplicate task${nd > 1 ? 's' : ''} — one copy of each goal step now`), 1200); } } catch (e) { console.error(e); }
+save();
 render();
 checkUpdates();
 setInterval(() => { if (!$('#sheet-root').classList.contains('open') && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') render(); }, 5 * 60 * 1000);

@@ -432,3 +432,9 @@ button.card.ym{display:block;width:100%;text-align:left;color:inherit;font:inher
 .atile .aic{font-size:24px;line-height:1}
 .atile .gt{font-size:16px;margin-top:6px}
 .atile .bar{margin:6px 0 4px}
+/* v3.5 */
+.sheet .chip.datechip,.chip.datechip{position:relative;overflow:hidden;cursor:pointer;flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;align-self:stretch;margin:0;font-size:14px;color:var(--accent-ink)}
+.sheet .chip.datechip.on{color:var(--bg)}
+.chip.datechip input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:0;-webkit-appearance:none;appearance:none;font-size:16px}
+.relrow{margin-top:8px}
+.relrow .chips{margin-top:8px}
