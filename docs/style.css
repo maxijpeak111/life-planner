@@ -565,3 +565,19 @@ html.dark .nostep{color:#F5C27A}
 .rfoot{display:flex;gap:8px;margin-top:10px}
 .rung .nostep{margin-top:8px}
 .rplan{font-size:12px;margin-top:6px}
+/* v4.9 multi-day picker */
+.sccal{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+.sch{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.scg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.scg i{font-style:normal;text-align:center;font-size:11px;color:var(--muted)}
+.scd{position:relative;aspect-ratio:1;border-radius:10px;background:var(--card2);font-size:14px;color:var(--text);display:flex;align-items:center;justify-content:center}
+.scd em{position:absolute;bottom:1px;right:2px;font-size:8px;font-style:normal}
+.scd.past{opacity:.3}
+.scd.tdy{box-shadow:0 0 0 1.5px var(--accent) inset}
+.scd.pl:after{content:'';position:absolute;top:4px;right:5px;width:5px;height:5px;border-radius:50%;background:#1D9E75}
+.scd.on{background:var(--accent);color:var(--on-accent);font-weight:700}
+.btn.primary:disabled{opacity:.5}
+.endcard{display:block;width:100%;text-align:left;margin-top:10px;padding:12px 14px;background:color-mix(in srgb,var(--warm) 8%,var(--card));border-color:color-mix(in srgb,var(--warm) 35%,var(--line))}
+.endcard .ect{font-size:16px;font-weight:600;color:var(--text)}
+.endcard .bar{margin:6px 0 4px}
+.endcard .meta{margin-top:3px}
