@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.7';
+const VERSION = '3.8';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -312,6 +312,18 @@ function renderTabs() {
     .map(([k, l]) => `<button class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${ICONS[k]}<span>${l}</span></button>`).join('');
   const showFab = V.tab === 'today' || (V.tab === 'calendar' && V.cal.mode !== 'year');
   $('#fab').classList.toggle('hide', !showFab);
+  nextBar(showFab);
+}
+/* v3.8: "Next for your goals" bar above the tabs (Today + Calendar): the next step to place, focus goals first; › cycles goals */
+function nextRows() { const act = activeGoals(); return act.map(g => [g, upNextStep(g)]).filter(([, st]) => st).sort(([a], [b]) => (S.focus.includes(b.id) ? 1 : 0) - (S.focus.includes(a.id) ? 1 : 0) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
+function nextBar(show) {
+  let el = $('#nextbar'); if (!el) { el = document.createElement('div'); el.id = 'nextbar'; document.body.appendChild(el); }
+  const rows = show ? nextRows() : [];
+  document.body.classList.toggle('hasnb', !!rows.length);
+  if (!rows.length) { el.className = 'hide'; el.innerHTML = ''; return; }
+  const i = (V.nbIdx || 0) % rows.length, [g, st] = rows[i], f = S.focus.includes(g.id), cm = countMeta(st);
+  el.className = '';
+  el.innerHTML = `<button class="nbmain" data-act="stepInfo" data-g="${g.id}" data-s="${st.id}"><span class="nbk">Next for your goals${rows.length > 1 ? ` · ${i + 1}/${rows.length}` : ''}</span><span class="nbt">${esc(st.title)}</span><span class="nbg">${f ? '★ ' : ''}${esc(g.title.split(/ — |: /)[0])}${cm ? ' · ' + esc(cm) : ''}</span></button><button class="nbplace" data-act="stepToDay" data-g="${g.id}" data-s="${st.id}">Place</button>${rows.length > 1 ? `<button class="nbnext" data-act="nbNext" aria-label="Next goal">›</button>` : ''}`;
 }
 function render() {
   applyTheme();
@@ -453,12 +465,16 @@ function glanceBar(t) {
 <div class="gmeta"><span>✓ ${done} of ${tasks.length} task${tasks.length === 1 ? '' : 's'}</span>${evTxt ? `<span class="gev">◆ ${esc(evTxt)}</span>` : ''}</div></button>`;
 }
 function whyLines(t) {
-  const ts = dayTasks(t).filter(x => x.goalId && goalById(x.goalId)).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || sortTasks(a, b)).slice(0, 3);
+  /* v3.8: one line per goal touched today — the ladder it climbs (short → mid → end) with progress, and the end goal's why */
+  const seen = new Set(), ts = dayTasks(t).filter(x => x.goalId && goalById(x.goalId)).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || sortTasks(a, b)).filter(x => !seen.has(x.goalId) && seen.add(x.goalId)).slice(0, 3);
   if (!ts.length) return '';
+  const sh = g => esc(g.title.split(/ — |: /)[0]);
   return `<div class="sect">Why today matters</div><div class="why card">${ts.map(x => {
-    const g = goalById(x.goalId), st = x.stepId && findStep(g, x.stepId), top = ladderUp(g).slice(-1)[0];
-    const why = st && st.why ? st.why : top ? `Gets you towards ${g.title}, then ${top.title}` : g.why ? g.why : `Gets you towards ${g.title}`;
-    return `<button class="wrow ${x.status === 'done' ? 'done' : ''}" data-act="editTask" data-id="${x.id}"><div class="wt">${esc(x.title)}</div><div class="wy">${esc(why)}</div></button>`; }).join('')}</div>`;
+    const g = goalById(x.goalId), lad = [g, ...ladderUp(g)], top = lad[lad.length - 1];
+    const chain = lad.map(y => `<span class="lz lz-${y.horizon}"><i>${HZN[y.horizon] || ''}</i> ${sh(y)} <b>${rollPct(y)}%</b></span>`).join('<span class="la">→</span>');
+    const yw = (top.why || g.why || '').split(/(?<=[.!?])\s/)[0];
+    const lead = lad.length > 1 ? `Today’s “${esc(x.title)}” moves ${sh(g)} forward — and that builds towards ${sh(top)}.` : `Today’s “${esc(x.title)}” moves ${sh(g)} forward.`;
+    return `<button class="wrow ${x.status === 'done' ? 'done' : ''}" data-act="openGoal" data-id="${g.id}"><div class="wl">${lead}</div><div class="lchain">${chain}</div>${yw ? `<div class="wy">Why it matters: ${esc(yw)}</div>` : ''}</button>`; }).join('')}</div>`;
 }
 function smokeLine(t) {
   const sm = S.smoke, quit = sm.quit || '2027-01-01';
@@ -1385,7 +1401,7 @@ function itBody() {
   if (!IT.kind) {
     const card = (v, name, sub, color) => `<button class="catcard${v === 'plan' ? ' wide' : ''}" data-act="itChoose" data-v="${v}"><span class="cdot" style="background:${color}"></span><b>${name}</b><span>${sub}</span></button>`;
     box.innerHTML = `<h3>${IT.isNew ? 'What are you adding?' : 'Change type'}</h3>${IT.text ? `<div class="small muted" style="margin-top:2px">“${esc(IT.text)}”</div>` : ''}
-${IT.isNew ? `<button class="gscard" data-act="itGoalStep"><span class="gsic">🎯</span><span class="gstx"><b>Goal step</b><span>Move one of your goals forward on ${IT.base.date === today() ? 'today' : fmt(IT.base.date)}</span></span><span class="chev">›</span></button>` : ''}<div class="catgrid">${TAGS.map(k => card(k, CATS[k].name, CATS[k].sub, S.tagColors[k])).join('')}${card('plan', '◆ Plan / event', 'Something with a time — staff do, appointment, class, trip', 'var(--text)')}${IT.isNew ? `<button class="catcard wide" data-act="itTemplate"><span class="cdot" style="background:var(--text)"></span><b>🧩 Day template</b><span>Drop a ready-made list (e.g. “Day off”) onto the day in one go</span></button>` : ''}${IT.isNew ? `<button class="catcard wide" data-act="newRepeat"><span class="cdot" style="background:var(--text)"></span><b>↻ Repeating task</b><span>Spanish, washing, food shop — 2–4 times a week or set days</span></button>` : ''}</div>`;
+<div class="catgrid">${TAGS.map(k => card(k, CATS[k].name, CATS[k].sub, S.tagColors[k])).join('')}${IT.isNew ? `<button class="catcard wide" data-act="itGoalStep"><span class="cdot" style="background:var(--accent)"></span><b>🎯 Goal step</b><span>Move one of your goals forward on ${IT.base.date === today() ? 'today' : fmt(IT.base.date)}</span></button>` : ''}${card('plan', '◆ Plan / event', 'Something with a time — staff do, appointment, class, trip', 'var(--text)')}${IT.isNew ? `<button class="catcard wide" data-act="itTemplate"><span class="cdot" style="background:var(--text)"></span><b>🧩 Day template</b><span>Drop a ready-made list (e.g. “Day off”) onto the day in one go</span></button>` : ''}${IT.isNew ? `<button class="catcard wide" data-act="newRepeat"><span class="cdot" style="background:var(--text)"></span><b>↻ Repeating task</b><span>Spanish, washing, food shop — 2–4 times a week or set days</span></button>` : ''}</div>`;
     return;
   }
   const plan = IT.kind === 'plan', c = CATS[IT.cat];
@@ -1601,6 +1617,7 @@ const ACT = {
   back: () => { const h = HIST.pop(); if (!h) return; Object.assign(V, h.v); render(); window.scrollTo(0, h.y || 0); },
   closeSheet, link: () => true, howWorks: () => howSheet(),
   newTask: () => taskSheet(null),
+  nbNext: () => { V.nbIdx = (V.nbIdx || 0) + 1; nextBar(true); },
   itGoalStep: () => { const d = IT && IT.base.date || today(); IT = null; goalPicker(d); },
   itTemplate: () => { const d = IT && IT.base.date || today(); IT = null; ACT.applyTemplate({ dataset: { v: d } }); },
   planWeek: el => { const v = +el.dataset.v; V.planWeek = v ? addDays(V.planWeek || weekStart(today()), v) : weekStart(today()); render(); },

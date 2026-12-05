@@ -459,3 +459,20 @@ html.dark .okbanner{background:rgba(127,214,166,.15);color:#9BE3BA}
 .flash{animation:flashg 4s ease-out}
 @keyframes flashg{0%,40%{background:rgba(46,170,110,.22);box-shadow:0 0 0 2px rgba(46,170,110,.5) inset}100%{background:transparent;box-shadow:none}}
 details.grp.area>summary .grow{flex:1}
+/* v3.8 next bar + why ladder */
+#nextbar{position:fixed;left:12px;right:84px;bottom:calc(78px + var(--safe-b));min-height:54px;display:flex;align-items:stretch;background:var(--accent);color:var(--on-accent);border-radius:16px;box-shadow:0 6px 18px rgba(11,34,57,.25);z-index:21;overflow:hidden;max-width:560px}
+#nextbar.hide{display:none}
+#nextbar .nbmain{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;text-align:left;padding:7px 4px 7px 12px;color:var(--on-accent)}
+#nextbar .nbk{font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+#nextbar .nbt{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nextbar .nbg{font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nextbar .nbplace{padding:0 10px;font-size:13px;font-weight:600;color:var(--on-accent);border-left:1px solid color-mix(in srgb,var(--on-accent) 25%,transparent)}
+#nextbar .nbnext{padding:0 12px 0 8px;font-size:22px;color:var(--on-accent);border-left:1px solid color-mix(in srgb,var(--on-accent) 25%,transparent)}
+body.hasnb{padding-bottom:calc(150px + var(--safe-b))}
+.why .wl{font-size:14px;line-height:1.35}
+.why .lchain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
+.why .lz{font-size:12px;background:var(--card2);border-radius:8px;padding:3px 7px;color:var(--text)}
+.why .lz i{font-style:normal;color:var(--sect);font-weight:600;margin-right:2px}
+.why .lz b{color:var(--accent-ink)}
+.why .la{color:var(--faint);font-size:12px}
+.why .wy{-webkit-line-clamp:3;margin-top:6px;font-style:italic}
