@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.5';
+const VERSION = '5.6';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -2240,6 +2240,27 @@ function mergeData(d) {
       if (S.focus) S.focus = S.focus.map(f => f === old.id ? to.id : f).filter((f, i, arr) => arr.indexOf(f) === i);
       if (S.goalOrder) S.goalOrder = S.goalOrder.map(f => f === old.id ? to.id : f).filter((f, i, arr) => arr.indexOf(f) === i); if (old.prio && !to.prio) to.prio = old.prio; if (old.pinMain) to.pinMain = true;
       old.archived = true; old.archivedOn = today(); old.archiveNote = a.note || ('Merged into ' + to.title); }); });
+  /* v5.6 precise ops (Claude reads the synced data first, then fixes exact items). Nothing is deleted outright:
+     tasks are set to status 'dropped' (byClaude), removed steps are kept in S.claudeLog with their goal + phase. */
+  const T = id => S.tasks.find(t => t.id === id), stepAt = (gid, sid) => { const g = goalById(gid); if (!g) return [null, null, null]; for (const ph of g.phases) { const st = ph.steps.find(x => x.id === sid); if (st) return [g, ph, st]; } return [g, null, null]; };
+  const log = (o) => { S.claudeLog = S.claudeLog || []; S.claudeLog.push({ on: today(), ...o }); };
+  (d.ops || []).forEach(o => { try {
+    if (o.op === 'taskLink') { const t = T(o.id); if (t) { log({ op: o.op, id: o.id, was: [t.goalId, t.stepId] }); t.goalId = o.goalId || ''; t.stepId = o.stepId || ''; const [, , st] = stepAt(o.goalId, o.stepId); if (st && st.status === 'todo' && t.status === 'open') st.status = 'doing'; if (st && t.status === 'done') st.status = 'done'; } }
+    else if (o.op === 'taskMove') { const t = T(o.id); if (t && t.status === 'open') { log({ op: o.op, id: o.id, was: t.date }); t.date = o.date; if (o.time != null) t.time = o.time; } }
+    else if (o.op === 'taskDrop') { (o.ids || [o.id]).forEach(id => { const t = T(id); if (t && t.status === 'open') { log({ op: o.op, id, title: t.title, date: t.date, why: o.why || '' }); t.status = 'dropped'; t.byClaude = o.why || 'tidy'; } }); }
+    else if (o.op === 'stepStatus') { const [, , st] = stepAt(o.goal, o.step); if (st) { log({ op: o.op, goal: o.goal, step: o.step, was: st.status }); st.status = o.status; if (o.status === 'done' && !st.doneOn) st.doneOn = today(); } }
+    else if (o.op === 'stepMove') { const [g, ph, st] = stepAt(o.goal, o.step), to = goalById(o.to); if (st && to) { const tph = to.phases.find(x => x.id === o.phase) || to.phases[o.phaseIdx || 0]; if (!tph) return; ph.steps = ph.steps.filter(x => x !== st); if (o.at != null) tph.steps.splice(o.at, 0, st); else tph.steps.push(st); S.tasks.forEach(t => { if (t.stepId === st.id && t.goalId === g.id) t.goalId = to.id; }); log({ op: o.op, goal: g.id, step: st.id, to: to.id }); } }
+    else if (o.op === 'stepMerge') { const [g, ph, st] = stepAt(o.goal, o.step), [g2, , st2] = stepAt(o.into, o.intoStep); if (!st || !st2) return;
+      S.tasks.forEach(t => { if (t.stepId !== st.id || t.goalId !== g.id) return; if (t.status === 'open' && S.tasks.some(x => x !== t && x.stepId === st2.id && x.date === t.date && x.status === 'open')) { t.status = 'dropped'; t.byClaude = 'same step, same day'; return; } t.goalId = g2.id; t.stepId = st2.id; });
+      if (st.status === 'done') st2.status = 'done'; else if (st2.status === 'todo' && S.tasks.some(t => t.stepId === st2.id && t.status === 'open')) st2.status = 'doing';
+      ph.steps = ph.steps.filter(x => x !== st); log({ op: o.op, goal: g.id, phase: ph.id, stepData: st, into: [g2.id, st2.id] }); }
+    else if (o.op === 'stepRemove') { const [g, ph, st] = stepAt(o.goal, o.step); if (!st) return; if (!o.force && (st.status === 'done' || S.tasks.some(t => t.stepId === st.id && t.status === 'done'))) return;
+      S.tasks.forEach(t => { if (t.stepId === st.id && t.status === 'open') { t.status = 'dropped'; t.byClaude = o.why || 'step removed'; } });
+      ph.steps = ph.steps.filter(x => x !== st); log({ op: o.op, goal: g.id, phase: ph.id, stepData: st, why: o.why || '' }); }
+    else if (o.op === 'phaseRemoveEmpty') { const g = goalById(o.goal); if (g) g.phases = g.phases.filter(ph => ph.id !== o.phase || ph.steps.length); }
+    else if (o.op === 'goalFeeds') { const g = goalById(o.id); if (g) { log({ op: o.op, id: o.id, was: g.feeds.slice() }); g.feeds = (o.feeds || []).filter(f => goalById(f)); } }
+    else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
+  } catch (e) { } });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
   (d.goalArchive || []).forEach(a => { const g = a.id ? goalById(a.id) : findGoalByMatch(a.match); if (!g || g.archived || g.achieved) return;
     if (a.onlyIf && !findGoalByMatch(a.onlyIf, g.id)) return; g.archived = true; g.archivedOn = today(); g.archiveNote = a.note || ''; });
@@ -2308,7 +2329,7 @@ async function syncNow(force) {
 }
 async function syncPull() {
   if (!syncOn() || !navigator.onLine) return [];
-  try { const r = await gh('/contents/updates.json', { headers: { Accept: 'application/vnd.github.raw+json' } }); if (!r.ok) return []; const j = await r.json(); return (j.updates || []).filter(u => u.id); } catch (e) { return []; }
+  const out = []; for (const f of ['updates.json', 'changes.json']) { try { const r = await gh('/contents/' + f, { headers: { Accept: 'application/vnd.github.raw+json' } }); if (!r.ok) continue; const j = await r.json(); (j.updates || []).forEach(u => { if (u.id && (!u.minVersion || parseFloat(u.minVersion) <= parseFloat(VERSION))) out.push(u); }); } catch (e) { } } return out;
 }
 function syncAgo() { const c = syncCfg(); if (!c.last) return 'not yet'; const m = Math.round((Date.now() - c.last) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : new Date(c.last).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }); }
 function syncCard() {
