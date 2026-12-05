@@ -602,3 +602,4 @@ html.dark .nostep{color:#F5C27A}
 .mainhead{margin-top:8px;background:color-mix(in srgb,var(--warm) 10%,var(--card));border-color:color-mix(in srgb,var(--warm) 40%,var(--line))}
 .tidy{display:block;width:100%;text-align:left;margin-top:14px;font-size:14px;color:var(--text)}
 .lnk{color:var(--accent-ink);text-decoration:underline;font-size:inherit}
+.mgtitle{margin:8px 2px 2px;font-size:20px}
