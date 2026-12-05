@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.2';
+const VERSION = '5.3';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -2193,6 +2193,7 @@ function mergeData(d) {
       S.tasks.forEach(t => { if (t.goalId === old.id) t.goalId = to.id; });
       S.goals.forEach(o => { if (o.feeds.includes(old.id) && o.id !== to.id && !o.feeds.includes(to.id)) o.feeds.push(to.id); });
       if (S.focus) S.focus = S.focus.map(f => f === old.id ? to.id : f).filter((f, i, arr) => arr.indexOf(f) === i);
+      if (S.goalOrder) S.goalOrder = S.goalOrder.map(f => f === old.id ? to.id : f).filter((f, i, arr) => arr.indexOf(f) === i); if (old.prio && !to.prio) to.prio = old.prio; if (old.pinMain) to.pinMain = true;
       old.archived = true; old.archivedOn = today(); old.archiveNote = a.note || ('Merged into ' + to.title); }); });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
   (d.goalArchive || []).forEach(a => { const g = a.id ? goalById(a.id) : findGoalByMatch(a.match); if (!g || g.archived || g.achieved) return;
@@ -2393,9 +2394,9 @@ S.lastOpen = today();
 try { if (!S.dedupe1) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const nd = dedupeTasks(); if (nd) setTimeout(() => toast(`Tidied ${nd} duplicate task${nd > 1 ? 's' : ''} — one copy of each goal step now`), 1200); } } catch (e) { console.error(e); }
 try { if (!S.dedupe2) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const n2 = dedupeSameDay(); if (n2) setTimeout(() => toast(`Removed ${n2} doubled-up repeat task${n2 > 1 ? 's' : ''} (like Spanish twice on one day)`), 2600); } } catch (e) { console.error(e); }
 try { if (!S.cleanup3 && S.goals.some(g => g.id === 'g-spanish-fluent')) { S.cleanup3 = today(); S.goalOrder = (S.goalOrder || []).map(id => id === 'g-spanish' ? 'g-spanish-fluent' : id); const o = goalById('g-spanish'), n = goalById('g-spanish-fluent'); if (o && n && o.prio && !n.prio) { n.prio = o.prio; o.prio = ''; } if (o) { o.isEnd = false; o.pinMain = false; } } } catch (e) { }
-try { if (!S.cleanup2) { const MAP = [[/^Launch the Maxi Peak brand/i, ['ptbiz']], [/^Maxi Peak website/i, ['ptbiz']], [/^Making money from content/i, ['ptbiz']], [/^Coach while travelling/i, ['ptbiz']], [/^Qualified PT|personal trainer|level\s*3/i, ['ptbiz']], [/^Financial freedom/i, ['money']], [/^Savings pots/i, ['money']], [/^Spanish\b/i, ['spanish']], [/^Travel 2027/i, ['travel']], [/^The Big Europe Adventure/i, ['travel']], [/^Live surrounded by nature/i, ['life']], [/^Sleep reset/i, ['life']], [/^(Running PBs|Half Ironman|Combat|Full competing athlete)/i, ['physical']]];
+try { if (!S.cleanup2) { const MAP = [[/^Launch the Maxi Peak brand/i, ['ptbiz']], [/^Maxi Peak website/i, ['ptbiz']], [/^Making money from content/i, ['ptbiz']], [/^Coach while travelling/i, ['ptbiz']], [/^Qualified PT/i, ['ptbiz']], [/^(Level 2 signed off|Level 3 opened|Level 3 units)/i, ['ptbiz']], [/^Financial freedom/i, ['money']], [/^Savings pots/i, ['money']], [/^Spanish\b/i, ['spanish']], [/^Travel 2027/i, ['travel']], [/^The Big Europe Adventure/i, ['travel']], [/^Live surrounded by nature/i, ['life']], [/^Sleep reset/i, ['life']], [/^(Running PBs|Half Ironman|Combat|Full competing athlete)/i, ['physical']]];
   let hit = false; S.goalPillarFix = S.goalPillarFix || {}; S.goals.forEach(g => { const m = MAP.find(([re]) => re.test(g.title)); if (m && !g.archived) { g.pillars = m[1].slice(); S.goalPillarFix[g.id] = m[1].slice(); hit = true; } }); if (hit) S.cleanup2 = today(); } } catch (e) { }
-try { if (!S.cleanup1) { let hit = false; S.goals.forEach(g => { if (g.archived || g.achieved) return; if (/^Spanish\b/i.test(g.title)) { g.pillars = ['spanish']; g.isEnd = true; S.goalPillarFix = S.goalPillarFix || {}; S.goalPillarFix[g.id] = ['spanish']; hit = true; } if (/qualified\s+pt|level\s*3|personal trainer/i.test(g.title) && !/coach while/i.test(g.title)) { g.pinMain = true; g.prio = g.prio || 'high'; hit = true; } }); if (hit) S.cleanup1 = today(); } } catch (e) { }
+try { if (!S.cleanup1) { let hit = false; S.goals.forEach(g => { if (g.archived || g.achieved) return; if (/^Spanish\b/i.test(g.title)) { g.pillars = ['spanish']; g.isEnd = true; S.goalPillarFix = S.goalPillarFix || {}; S.goalPillarFix[g.id] = ['spanish']; hit = true; } if (/^Qualified PT/i.test(g.title)) { g.pinMain = true; g.prio = g.prio || 'high'; hit = true; } }); if (hit) S.cleanup1 = today(); } } catch (e) { }
 try { if (!S.endSet1) { S.goals.forEach(g => { if (/^Coach while travelling/i.test(g.title) && !g.archived) { g.isEnd = true; S.endSet1 = today(); } }); } } catch (e) { }
 save();
 render();

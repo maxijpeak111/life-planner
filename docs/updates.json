@@ -4255,6 +4255,220 @@
      }
     ]
    }
+  },
+  {
+   "id": "2026-12-05-qpt-v2",
+   "auto": true,
+   "title": "Qualified PT rebuilt",
+   "description": "Qualified PT now ends at the Level 3 certificate, built by: Level 2 signed off (the filmed session), Level 3 opened and planned, Level 3 units. Your earlier progress is kept.",
+   "data": {
+    "goals": [
+     {
+      "id": "g-qpt",
+      "title": "Qualified PT: Level 3 certified",
+      "horizon": "short",
+      "pinMain": true,
+      "prio": "high",
+      "pillars": [
+       "ptbiz"
+      ],
+      "deadline": "2027-04-15",
+      "deadlineLabel": "early April 2027",
+      "feeds": [
+       "g-coach"
+      ],
+      "why": "The qualification everything else in coaching is built on. It ends at the certificate — first clients and jobs are the next goals.",
+      "research": "Study Active delivers the Active IQ Level 3 Diploma in Personal Training (CIMSPA endorsed). Active IQ puts it at 255 guided learning hours / 370 total qualification time, and learners should already hold a suitable Level 2 gym instructing qualification — so Level 2 must be signed off first. At ~25 hours a week that is roughly 15 weeks.",
+      "sources": "Active IQ Level 3 Diploma in Personal Training qualification guidance; Study Active course listing.",
+      "phases": [
+       {
+        "id": "g-qpt-p1",
+        "name": "Certificate",
+        "steps": [
+         {
+          "id": "g-qpt-1",
+          "title": "🏁 Level 3 passed"
+         },
+         {
+          "id": "g-qpt-2",
+          "title": "Certificate received"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-qpt-l2",
+      "title": "Level 2 signed off: the filmed session",
+      "horizon": "short",
+      "pillars": [
+       "ptbiz"
+      ],
+      "deadline": "2026-12-31",
+      "deadlineLabel": "end of Dec",
+      "feeds": [
+       "g-qpt-open"
+      ],
+      "why": "The filmed PT session with Max at Y Club is the last Level 2 assessment.",
+      "phases": [
+       {
+        "id": "g-qpt-l2-p1",
+        "name": "Before filming",
+        "steps": [
+         {
+          "id": "g-qpt-l2-1",
+          "title": "Booking confirmed with Y Club (chase the email)",
+          "mins": 10
+         },
+         {
+          "id": "g-qpt-l2-2",
+          "title": "Trim the script to ~55 min + rest times on the programme card",
+          "mins": 60
+         },
+         {
+          "id": "g-qpt-l2-3",
+          "title": "Sign both declarations in the guidance doc",
+          "mins": 10
+         },
+         {
+          "id": "g-qpt-l2-4",
+          "title": "Max completes the PAR-Q",
+          "mins": 10
+         },
+         {
+          "id": "g-qpt-l2-5",
+          "title": "Kit ready: tripod + DJI mic charged and tested",
+          "mins": 15
+         },
+         {
+          "id": "g-qpt-l2-6",
+          "title": "One timed practice run with Max",
+          "mins": 60
+         }
+        ]
+       },
+       {
+        "id": "g-qpt-l2-p2",
+        "name": "Film + submit",
+        "steps": [
+         {
+          "id": "g-qpt-l2-7",
+          "title": "🏁 Session filmed at Y Club"
+         },
+         {
+          "id": "g-qpt-l2-8",
+          "title": "Upload and submit the video",
+          "mins": 30
+         },
+         {
+          "id": "g-qpt-l2-9",
+          "title": "Course evaluation (final Level 2 step)",
+          "mins": 15
+         },
+         {
+          "id": "g-qpt-l2-10",
+          "title": "🏁 Level 2 passed"
+         }
+        ]
+       }
+      ],
+      "start": "2026-12-01"
+     },
+     {
+      "id": "g-qpt-open",
+      "title": "Level 3 opened and planned",
+      "horizon": "short",
+      "pillars": [
+       "ptbiz"
+      ],
+      "start": "2026-12-15",
+      "deadline": "2027-01-10",
+      "deadlineLabel": "early Jan",
+      "feeds": [
+       "g-qpt-l3"
+      ],
+      "why": "Level 3 isn’t showing in your portal yet — get it opened and see exactly what’s in it before planning the weeks.",
+      "phases": [
+       {
+        "id": "g-qpt-open-p1",
+        "name": "Get access",
+        "steps": [
+         {
+          "id": "g-qpt-o1",
+          "title": "Ask Study Active when Level 3 opens on your account",
+          "mins": 10
+         },
+         {
+          "id": "g-qpt-o2",
+          "title": "Check your access end date + the cost of an extension, just in case",
+          "mins": 10
+         },
+         {
+          "id": "g-qpt-o3",
+          "title": "List every Level 3 unit and assessment from the portal (send it to Claude)",
+          "mins": 30
+         },
+         {
+          "id": "g-qpt-o4",
+          "title": "Block ~25 study hours a week in Calendar around your shifts",
+          "mins": 30
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-qpt-l3",
+      "title": "Level 3 units and assessments",
+      "horizon": "short",
+      "pillars": [
+       "ptbiz"
+      ],
+      "start": "2027-01-05",
+      "startLabel": "Jan 2027",
+      "deadline": "2027-04-05",
+      "deadlineLabel": "early April",
+      "feeds": [
+       "g-qpt"
+      ],
+      "why": "About 15 weeks at 25 hours a week. Unit-by-unit steps get added once you can see the portal list.",
+      "phases": [
+       {
+        "id": "g-qpt-l3-p1",
+        "name": "Every week",
+        "steps": [
+         {
+          "id": "g-qpt-l3-1",
+          "title": "12 weeks at ~25 study hours",
+          "target": 12
+         },
+         {
+          "id": "g-qpt-l3-2",
+          "title": "After each unit: quiz + flashcards with PT Claude"
+         }
+        ]
+       },
+       {
+        "id": "g-qpt-l3-p2",
+        "name": "Units (added from your portal list)",
+        "steps": [
+         {
+          "id": "g-qpt-l3-3",
+          "title": "Add the Level 3 units here once the portal shows them"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "goalMergeInto": [
+     {
+      "from": "^Qualified PT(?!: Level 3 certified)",
+      "into": "g-qpt",
+      "note": "Rebuilt as Qualified PT: Level 3 certified (5 Dec). Anything you had started, ticked or placed moved across."
+     }
+    ]
+   }
   }
  ]
 }
