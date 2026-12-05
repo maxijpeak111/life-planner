@@ -438,3 +438,24 @@ button.card.ym{display:block;width:100%;text-align:left;color:inherit;font:inher
 .chip.datechip input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:0;-webkit-appearance:none;appearance:none;font-size:16px}
 .relrow{margin-top:8px}
 .relrow .chips{margin-top:8px}
+/* v3.7 */
+.srcline{margin-top:8px;font-size:13px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;line-height:1.35}
+.gscard{display:flex;align-items:center;gap:12px;width:100%;margin-top:14px;padding:14px 14px;border-radius:16px;background:var(--accent);color:var(--on-accent);text-align:left;box-shadow:0 6px 18px rgba(27,94,140,.25)}
+.gscard .gsic{font-size:26px;line-height:1}
+.gscard .gstx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.gscard b{font-size:18px;color:var(--on-accent)}
+.gscard .gstx span{font-size:13px;opacity:.9}
+.gscard .chev{color:var(--on-accent);font-size:20px;opacity:.85}
+.gscard:active{transform:scale(.98)}
+details.grp.area{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2px 12px}
+details.grp.area>summary{display:flex;align-items:center;gap:6px;padding:12px 0}
+details.grp.area[open]{padding-bottom:10px}
+.okc{color:#1E8A5A;font-weight:600}
+html.dark .okc{color:#7FD6A6}
+.okline{font-size:13px;color:#1E8A5A;margin:3px 0 2px}
+html.dark .okline{color:#7FD6A6}
+.okbanner{background:#E3F5EA;color:#14633F;border-radius:12px;padding:10px 12px;font-size:15px;margin-bottom:10px}
+html.dark .okbanner{background:rgba(127,214,166,.15);color:#9BE3BA}
+.flash{animation:flashg 4s ease-out}
+@keyframes flashg{0%,40%{background:rgba(46,170,110,.22);box-shadow:0 0 0 2px rgba(46,170,110,.5) inset}100%{background:transparent;box-shadow:none}}
+details.grp.area>summary .grow{flex:1}
