@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.5';
+const VERSION = '4.6';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -752,9 +752,9 @@ function rungStep(g, s) { const t = stepTask(s.id), cm = countMeta(s), placed = 
 function rungHtml(g, cur, endG) {
   const mo = { month: 'short', year: 'numeric' }, when = isWaiting(g) ? '⏳ starts ' + whenTxt(g, 'start', mo) : g.deadline ? 'by ' + whenTxt(g, 'deadline', mo) : g.start ? 'from ' + whenTxt(g, 'start', mo) : 'no date yet';
   const open = allSteps(g).filter(x => x.status !== 'done'), exp = V.rungOpen === g.id, isEndR = endG && g.id === endG.id;
-  let h = `<div class="rung${cur ? ' cur' : ''}${isEndR ? ' endr' : ''}${exp ? ' exp' : ''}"><button class="rhead" data-act="rungOpen" data-id="${g.id}"><span class="rt">${isEndR ? '⛰ ' : cur ? '📍 ' : ''}${esc(g.title)}</span><span class="rm">${isEndR ? 'End goal' : HZN[g.horizon]} · ${when} · ${rollPct(g)}%${cur && !isEndR ? ' · you’re here' : ''}</span><span class="sbar"><i style="width:${rollPct(g)}%"></i></span></button>`;
+  let h = `<div class="rung${cur ? ' cur' : ''}${isEndR ? ' endr' : ''}${exp ? ' exp' : ''}"><button class="rhead" data-act="openGoal" data-id="${g.id}"><span class="rt">${isEndR ? '⛰ ' : cur ? '📍 ' : ''}${esc(g.title)}</span><span class="rm">${isEndR ? 'End goal' : HZN[g.horizon]} · ${when} · ${rollPct(g)}%${cur && !isEndR ? ' · you’re here' : ''}</span><span class="sbar"><i style="width:${rollPct(g)}%"></i></span></button>`;
   if (!allSteps(g).length) h += `<button class="nostep" data-act="qsOpen" data-g="${g.id}">⚠ No steps yet — tap to add</button>`;
-  else if (cur || exp) { const show = exp ? open : open.slice(0, 3); h += `<div class="rsteps">${cur && !exp ? '<div class="rlab">Next steps</div>' : ''}${show.map(x => rungStep(g, x)).join('')}${!exp && open.length > 3 ? `<button class="rmore" data-act="rungOpen" data-id="${g.id}">${open.length - 3} more steps ▾</button>` : ''}</div>`; }
+  else if (cur || exp) { const show = exp ? open : open.slice(0, 3); h += `<div class="rsteps">${cur && !exp ? '<div class="rlab">Next steps</div>' : ''}${show.map(x => rungStep(g, x)).join('')}${!exp && open.length > 3 ? `<button class="rmore" data-act="openGoal" data-id="${g.id}">${open.length - 3} more steps ›</button>` : ''}</div>`; }
   if (exp) h += `${g.note ? `<div class="gnote">${esc(g.note)}</div>` : ''}<div class="rfoot"><button class="btn sm" data-act="openGoal" data-id="${g.id}">Open full goal page ›</button><button class="btn sm" data-act="rungOpen" data-id="${g.id}">Close ▴</button></div>`;
   return h + '</div>';
 }
