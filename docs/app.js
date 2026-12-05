@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.9';
+const VERSION = '6.0';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -2268,7 +2268,7 @@ function mergeData(d) {
     else if (o.op === 'phaseRename') { const g = goalById(o.goal), ph = g && g.phases.find(x => x.id === o.phase); if (ph) { log({ op: o.op, goal: o.goal, phase: o.phase, was: ph.name }); ph.name = o.name; } }
     else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; } }
     else if (o.op === 'goalUnarchive') { const g = goalById(o.id); if (g && g.archived) { log({ op: o.op, id: o.id, note: g.archiveNote }); g.archived = false; g.archiveNote = ''; g.archivedOn = ''; } }
-    else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
+    else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
   } catch (e) { } });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
