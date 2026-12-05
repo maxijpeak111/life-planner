@@ -581,3 +581,6 @@ html.dark .nostep{color:#F5C27A}
 .endcard .ect{font-size:16px;font-weight:600;color:var(--text)}
 .endcard .bar{margin:6px 0 4px}
 .endcard .meta{margin-top:3px}
+/* v4.10 planned ≠ done: planned is calendar blue, ✓ green only means done */
+.plc{color:var(--accent-ink);font-weight:600}
+.okline.plc{color:var(--accent-ink)}
