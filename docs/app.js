@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.4';
+const VERSION = '5.5';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -137,7 +137,7 @@ function save() {
     const prev = localStorage.getItem(KEY);
     const snap = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
     if (prev && (!snap || snap.date !== today())) localStorage.setItem(SNAP_KEY, JSON.stringify({ date: today(), data: prev }));
-    localStorage.setItem(KEY, JSON.stringify(S));
+    localStorage.setItem(KEY, JSON.stringify(S)); if (typeof syncSoon === 'function') syncSoon();
   } catch (e) { toast("Couldn't save. Export a backup from Settings."); }
 }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
@@ -1056,6 +1056,7 @@ function settingsPage() {
 <div class="row-btns"><button class="btn primary" data-act="exportBackup">Export backup</button><button class="btn" data-act="importBackup">Restore from file</button></div>
 ${snap ? `<button class="btn sm" style="margin-top:10px" data-act="restoreSnap">Undo today: go back to the start-of-day copy (${fmt(snap.date)})</button>` : ''}</div>`;
   h += `<div class="sect">Bring data across</div><div class="card"><div class="small">Copy goal areas, shifts, events, quotes, principles and journal entries from your PT app, so you don't have to type them again.</div><div class="row-btns"><button class="btn primary" data-act="ptImport">Import from PT app</button></div>${S.lastPtImport ? `<div class="small muted" style="margin-top:6px">Last import ${fmt(S.lastPtImport)}</div>` : ''}</div>`;
+  h += syncCard();
   h += `<div class="sect">Add things from Claude</div><div class="card"><div class="small">Claude can send goals, steps and plans. They show up on Today as "updates from Claude". You can also paste them here.</div><div class="row-btns"><button class="btn primary" data-act="claudeFile">Open a file from Claude</button><button class="btn" data-act="pasteImport">Paste from Claude</button><button class="btn" data-act="checkUpdatesNow">Check for updates</button></div><div class="row-btns"><button class="btn full" data-act="shareClaude">📋 Share my plan with Claude</button></div><div class="small muted" style="margin-top:6px">Copies what's in your app so Claude can check what's already there before adding anything.</div></div>`;
   h += `<div class="sect">Pillars</div><button class="btn full" data-act="managePillars">Manage pillars</button>`;
   return h + '</div>';
@@ -1892,6 +1893,14 @@ const ACT = {
   allDoneYes: el => { const g = goalById(el.dataset.id); if (g) achieve(g); },
   allDoneNo: () => { closeSheet(); render(); },
   unlinkTask: el => { const t = S.tasks.find(x => x.id === el.dataset.id); if (!t) return; const g = goalById(t.goalId), st = g && findStep(g, t.stepId); if (t.stepId) t.unlinked = [...(t.unlinked || []), t.stepId]; t.goalId = ''; t.stepId = ''; if (st && st.status === 'doing' && !S.tasks.some(x => x.stepId === st.id && x.status !== 'dropped')) st.status = 'todo'; S.linkLog = (S.linkLog || []).filter(x => x.t !== t.id); save(); el.closest('.mrow').remove(); render(); toast('Unlinked — kept as a separate task'); },
+  syncSetup: () => syncSheet(),
+  syncGo: async () => { toast('Syncing…'); await syncNow(true); toast(syncCfg().err ? 'Sync failed — check the key' : '✓ Synced'); },
+  syncOff: () => { if (!confirm('Turn off sync? Your phone data stays as it is.')) return; localStorage.removeItem(SYNC_KEY); render(); toast('Sync off'); },
+  syncSave: async () => { const tok = ($('#sy_tok').value || '').trim(), m = $('#sy_msg'); if (!/^(github_pat_|ghp_)/.test(tok)) { m.textContent = 'That doesn\'t look like a key — it starts with github_pat_'; return; }
+    m.textContent = 'Checking…'; const keep = syncCfg(); syncSet({ token: tok, repo: SYNC_REPO, hash: '' });
+    const r = await gh(''); if (!r.ok) { if (keep.token) syncSet(keep); else localStorage.removeItem(SYNC_KEY); m.textContent = r.status === 404 ? "Can't find life-planner-data — make sure step 1 is done and the key has that repo selected." : r.status === 401 ? 'GitHub says the key is wrong or expired.' : 'GitHub error ' + r.status; return; }
+    const j = await r.json(); if (!j.private) { localStorage.removeItem(SYNC_KEY); m.textContent = '⚠ That repo is PUBLIC. On GitHub: repo Settings → Change visibility → Private, then try again.'; return; }
+    m.textContent = 'Connected — sending the first copy…'; await syncNow(true); if (syncCfg().err) { m.textContent = 'Connected, but saving failed (' + syncCfg().err + '). Check Contents is Read and write.'; return; } closeSheet(); render(); toast('☁️ Sync is on — Claude can see your plan now'); },
   shareClaude: () => { const txt = claudeSummary(); openSheet(`<h3>Share your plan with Claude</h3><p class="small muted">Copied. Paste it into your chat with Claude so it sees exactly what's in your app — your goals, steps and the next 8 weeks — before changing anything. It stays between you and Claude.</p><textarea rows="10" readonly>${esc(txt)}</textarea>`); try { navigator.clipboard.writeText(txt).catch(() => { }); } catch (e) { } },
   gpMain: el => goalPicker(el.dataset.v || today(), 'main:' + el.dataset.g),
   mainOpen: el => { nav(() => { V.goals.main = el.dataset.id; V.goals.id = null; V.tab = 'goals'; }); window.scrollTo(0, 0); },
@@ -2263,11 +2272,62 @@ function autoApply() {
   auto.forEach(u => { try { mergeData(u.data || {}); S.appliedUpdates.push(u.id); } catch (e) { } });
   PENDING = PENDING.filter(p => !S.appliedUpdates.includes(p.id)); save(); render(); toast('Updated: ' + auto.map(u => u.title).join(', '));
 }
+
+/* ---------- v5.5 private sync with Claude (Maxi's private GitHub repo life-planner-data) ----------
+   The key lives in its own localStorage key (never inside lifeplanner.data, so it's never uploaded).
+   Phone → repo: data.json (full data) + plan.txt (claudeSummary), a few seconds after changes.
+   Repo → phone: updates.json in the private repo is applied like the public one (private plans never go public). */
+const SYNC_KEY = 'lifeplanner.sync', SYNC_REPO = 'maxijpeak111/life-planner-data';
+function syncCfg() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {}; } catch (e) { return {}; } }
+function syncSet(o) { try { localStorage.setItem(SYNC_KEY, JSON.stringify({ ...syncCfg(), ...o })); } catch (e) { } }
+function syncOn() { return !!syncCfg().token; }
+function gh(path, opt = {}) { const c = syncCfg(); return fetch('https://api.github.com/repos/' + (c.repo || SYNC_REPO) + path, { ...opt, cache: 'no-store', headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opt.headers || {}) } }); }
+function b64(str) { const by = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); }
+function hashStr(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return String(h); }
+async function ghPut(path, text, msg) {
+  for (let tries = 0; tries < 2; tries++) {
+    let sha; const g = await gh('/contents/' + path); if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error('read ' + g.status);
+    const r = await gh('/contents/' + path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, content: b64(text), sha }) });
+    if (r.ok) return; if (r.status !== 409 && r.status !== 422) throw new Error('write ' + r.status);
+  }
+  throw new Error('conflict');
+}
+let syncTimer = null, syncBusy = false;
+function syncSoon(ms = 6000) { if (!syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+async function syncNow(force) {
+  if (!syncOn() || syncBusy || !navigator.onLine) return; syncBusy = true;
+  try {
+    const data = JSON.stringify(S, null, 1), h = hashStr(data), c = syncCfg();
+    if (!force && c.hash === h) { syncBusy = false; return; }
+    const when = new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    await ghPut('data.json', data, 'Phone sync ' + when);
+    await ghPut('plan.txt', claudeSummary(), 'Plan snapshot ' + when);
+    syncSet({ hash: h, last: Date.now(), err: '' });
+  } catch (e) { syncSet({ err: String(e.message || e), errAt: Date.now() }); }
+  syncBusy = false; if (V.tab === 'more' && V.more === 'settings') render();
+}
+async function syncPull() {
+  if (!syncOn() || !navigator.onLine) return [];
+  try { const r = await gh('/contents/updates.json', { headers: { Accept: 'application/vnd.github.raw+json' } }); if (!r.ok) return []; const j = await r.json(); return (j.updates || []).filter(u => u.id); } catch (e) { return []; }
+}
+function syncAgo() { const c = syncCfg(); if (!c.last) return 'not yet'; const m = Math.round((Date.now() - c.last) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : new Date(c.last).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }); }
+function syncCard() {
+  const c = syncCfg();
+  if (!c.token) return `<div class="sect">Sync with Claude</div><div class="card"><div class="small">Keeps a private copy of your app on GitHub so Claude can see exactly what's on your phone before changing anything.</div><div class="row-btns"><button class="btn primary full" data-act="syncSetup">☁️ Set up sync</button></div></div>`;
+  return `<div class="sect">Sync with Claude</div><div class="card"><div class="small">☁️ <b>On</b> · last copy ${syncAgo()}${c.err ? `<br><span style="color:var(--coral,#d9534f)">Last try failed (${esc(c.err)}). It'll try again.</span>` : ''}</div><div class="row-btns"><button class="btn" data-act="syncGo">Sync now</button><button class="btn" data-act="syncSetup">Change key</button><button class="btn" data-act="syncOff">Turn off</button></div></div>`;
+}
+function syncSheet() {
+  const tokUrl = 'https://github.com/settings/personal-access-tokens/new?name=Life+Planner+sync&description=Lets+the+Life+Planner+app+save+a+private+copy+for+Claude&target_name=maxijpeak111&expires_in=365&contents=write';
+  openSheet(`<h3>☁️ Sync with Claude</h3><p class="small muted">3 steps, once. Your data stays on your phone as always — this just keeps a private copy Claude can read.</p>
+  <div class="lbl">1 · Make the private folder</div><p class="small">Tap the link, check it says <b>Private</b>, tap <b>Create repository</b>.</p><a class="btn full" href="https://github.com/new?name=life-planner-data&visibility=private&description=Private+data+copy+for+Life+Planner" target="_blank" rel="noopener">Open GitHub: new private repo ↗</a>
+  <div class="lbl" style="margin-top:14px">2 · Make the key</div><p class="small">Tap the link. Under <b>Repository access</b> choose <b>Only select repositories</b> → <b>life-planner-data</b>. Contents is already set to Read and write. Scroll down, tap <b>Generate token</b>, then copy it (starts with github_pat_).</p><a class="btn full" href="${tokUrl}" target="_blank" rel="noopener">Open GitHub: make the key ↗</a>
+  <div class="lbl" style="margin-top:14px">3 · Paste it here</div><input id="sy_tok" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row-btns"><button class="btn primary full" data-act="syncSave">Connect</button></div><div id="sy_msg" class="small muted"></div>`);
+}
 async function checkUpdates() {
   try {
     const r = await fetch('updates.json?ts=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
-    const j = await r.json();
-    PENDING = (j.updates || []).filter(u => u.id && !S.appliedUpdates.includes(u.id));
+    const j = await r.json(), priv = await syncPull();
+    PENDING = [...(j.updates || []), ...priv].filter(u => u.id && !S.appliedUpdates.includes(u.id));
     autoApply();
     if (V.tab === 'today' && !$('#sheet-root').classList.contains('open')) render();
   } catch (e) { }
@@ -2438,5 +2498,7 @@ try { if (!S.endSet1) { S.goals.forEach(g => { if (/^Coach while travelling/i.te
 save();
 render();
 checkUpdates();
+if (location.hash === '#sync') { history.replaceState(null, '', location.pathname); V.tab = 'more'; V.more = 'settings'; render(); syncSheet(); }
+syncSoon(1500);
 setInterval(() => { if (!$('#sheet-root').classList.contains('open') && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') render(); }, 5 * 60 * 1000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
