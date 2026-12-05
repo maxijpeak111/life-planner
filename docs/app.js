@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.8';
+const VERSION = '3.9';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -552,6 +552,11 @@ function journalPrompt(t) {
   const j = S.journal[t], wrote = j && Object.values(j).some(v => typeof v === 'string' ? v.trim() : v && typeof v === 'object' && Object.values(v).some(x => typeof x === 'string' && x.trim()));
   return `<button class="card jprompt" data-act="openJournalDay" data-v="${t}"><div class="jp">${esc(JPROMPTS[daySeed(t) % JPROMPTS.length])}</div><div class="jgo">${wrote ? 'Open today\'s entry ›' : 'Write tonight\'s entry ›'}</div></button>`;
 }
+function scoreBoard(t) {
+  const hs = activeHabits(), hd = hs.filter(h => habitDone(h.id, t)).length, ts = dayTasks(t), td = ts.filter(x => x.status === 'done').length, gs = ts.filter(x => x.goalId), gd = gs.filter(x => x.status === 'done').length;
+  const tile = (n, of, l, act) => `<button class="sbt ${of && n >= of ? 'full' : ''}" ${act}><b>${n}<span>/${of}</span></b><i>${l}</i></button>`;
+  return `<div class="sboard">${tile(hd, hs.length, 'habits', 'data-act="moreGo" data-v="habits"')}${tile(td, ts.length, 'tasks', `data-act="calDay" data-v="${t}"`)}${gs.length ? tile(gd, gs.length, '🎯 goal steps', `data-act="calDay" data-v="${t}"`) : ''}</div>`;
+}
 function renderToday() {
   const t = today(), ph = phase(), sh = shiftText(t);
   const upd = PENDING.length ? `<button class="nudge" data-act="reviewUpdates"><span><b>${PENDING.length} update${PENDING.length > 1 ? 's' : ''} from Claude</b> ready to add</span><span class="go">View ›</span></button>` : '';
@@ -561,10 +566,11 @@ function renderToday() {
 <div class="wrap">
 <p class="qline">${esc(dayQuote(t))}${S.vision.banner ? `<span class="qban"> · ${esc(S.vision.banner)}</span>` : ''}</p>
 ${upd}
-${glanceBar(t)}
+${scoreBoard(t)}
+<div class="sect"><span class="grow">Your day</span><button data-act="calDay" data-v="${t}">Calendar ›</button></div>
+<div class="tline">${dayBlocks(t, 'Nothing planned yet. Tap ＋ for a task, goal step or template.', '', habitRowsBySlot(t))}</div>
 ${whyLines(t)}
 ${smokeLine(t)}
-${habitTile(t)}
 <div class="sect">Tonight</div>
 ${journalPrompt(t)}
 </div>`;
@@ -1137,34 +1143,41 @@ function ctCard(t) {
 ${url ? `<a class="open" data-act="link" href="${esc(url)}" target="_blank" rel="noopener">${esc(t.app)} ↗</a>` : ''}
 <button class="star ${t.priority ? 'on' : ''}" data-act="togglePri" data-id="${t.id}" aria-label="Priority">★</button></div>`;
 }
-function blockHtml(title, tasks) {
-  if (!tasks.length) return '';
+function blockHtml(title, tasks, extra = '') {
+  if (!tasks.length && !extra) return '';
   const mins = tasks.reduce((a, t) => a + (Number(t.length) || 0), 0);
   const sorted = tasks.slice().sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || sortTasks(a, b));
-  return `<div class="blk"><div class="h"><span>${title}</span><span>${mins ? fmtLen(mins) : ''}</span></div>${sorted.map(ctCard).join('')}</div>`;
+  return `<div class="blk"><div class="h"><span>${title}</span><span>${mins ? fmtLen(mins) : ''}</span></div>${extra}${sorted.map(ctCard).join('')}</div>`;
 }
+/* v3.9 Today timeline: habits sit in the part of the day you do them (habit.slot am/pm/eve/any, guessed from the name if unset) */
+function habitSlot(h) { if (h.slot) return h.slot; const n = h.name || ''; if (/\bam\b|morning|wake/i.test(n)) return 'am'; if (/\bpm\b|evening|night|bed/i.test(n)) return 'eve'; return 'any'; }
+function habitRowsBySlot(d) { const o = { am: '', pm: '', eve: '', any: '' };
+  activeHabits().forEach(h => { const on = habitDone(h.id, d), n = streak(h.id);
+    o[habitSlot(h)] += `<div class="hrow3 ${on ? 'on' : ''}"><button class="hc ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${d}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(h.name)}">${on ? '✓' : ''}</button><span class="hn">${esc(h.name)}</span><span class="hk">habit</span><span class="hs ${n ? '' : 'none'}">${n ? '🔥 ' + n : '–'}</span></div>`; });
+  return o; }
 function bandHtml(b) {
   if (b.shift) return `<div class="band band-shift" data-act="editShift" data-v="${b.d}"><div><div class="bk">Shift</div><b>💼 Work</b></div><div class="bt">${esc((b.shift.start || '?') + '–' + (b.shift.end || '?'))}</div></div>`;
   const p = b.plan, k = KIND[p.cat || 'social'], pr = p.prep || [];
   return `<div class="band" style="--bc:${k.color}" data-act="editTask" data-id="${p.id}"><div><div class="bk">◆ ${esc(k.name)}${pr.length ? ` · prep ${pr.filter(x => x.done).length}/${pr.length}` : ''}</div><b>${esc(p.title)}</b></div><div class="bt">${p.allDay ? 'All day' : esc((p.time || '') + (p.end ? '–' + p.end : ''))}</div></div>`;
 }
-function dayBlocks(d, emptyMsg = 'Nothing planned yet. Tap ＋ for a task, goal step or template.', skip = '') {
-  const tasks = dayTasks(d).filter(x => x.id !== skip), plans = dayPlans(d), sh = S.shifts[d], out = [];
+function dayBlocks(d, emptyMsg = 'Nothing planned yet. Tap ＋ for a task, goal step or template.', skip = '', hb = null) {
+  const tasks = dayTasks(d).filter(x => x.id !== skip), plans = dayPlans(d), sh = S.shifts[d], out = [], H = hb || { am: '', pm: '', eve: '', any: '' };
   const hourOf = p => p.allDay ? -1 : p.time ? Number(p.time.slice(0, 2)) : 12;
-  if (!tasks.length && !plans.length && !(sh && sh.start)) return `<div class="blk"><div class="empty">${emptyMsg}</div></div>`;
+  if (!tasks.length && !plans.length && !(sh && sh.start) && !Object.values(H).join('')) return `<div class="blk"><div class="empty">${emptyMsg}</div></div>`;
   plans.filter(p => p.allDay).forEach(p => out.push(bandHtml({ plan: p })));
   if (sh && sh.start) {
     const st = sh.start, after = t => t.slot === 'eve' || (t.time && t.time >= st);
     const before = tasks.filter(t => !after(t)), aft = tasks.filter(after);
     plans.filter(p => !p.allDay && (p.time || '00:00') < st).forEach(p => out.push(bandHtml({ plan: p })));
-    out.push(blockHtml('☀️ Before your shift', before));
+    out.push(blockHtml('☀️ Before your shift', before, H.am + H.pm));
     out.push(bandHtml({ shift: sh, d }));
     plans.filter(p => !p.allDay && (p.time || '00:00') >= st).forEach(p => out.push(bandHtml({ plan: p })));
-    out.push(blockHtml('🌙 After the shift', aft));
+    out.push(blockHtml('🌙 After the shift', aft, H.eve));
+    if (H.any) out.push(blockHtml('🔁 Anytime habits', [], H.any));
   } else {
     const lim = { am: 12, pm: 17, eve: 24 };
     [['am', '☀️ Morning'], ['pm', '🌤 Afternoon'], ['eve', '🌙 Evening'], ['any', '🕊 Anytime']].forEach(([k, l]) => {
-      out.push(blockHtml(l, tasks.filter(t => (t.slot || 'any') === k)));
+      out.push(blockHtml(l, tasks.filter(t => (t.slot || 'any') === k), H[k]));
       if (k !== 'any') plans.filter(p => !p.allDay && hourOf(p) < lim[k] && hourOf(p) >= ({ am: 0, pm: 12, eve: 17 })[k]).forEach(p => out.push(bandHtml({ plan: p })));
     });
   }
@@ -1841,7 +1854,7 @@ function collForm(key, it) {
     onDelete: it ? () => { S[key] = S[key].filter(x => x !== it); } : null });
 }
 function habitForm(h) {
-  formSheet({ title: h ? 'Edit habit' : 'New habit', values: h || { active: true }, fields: [{ k: 'name', label: 'Habit' }, { k: 'active', label: 'Active (show on Today)', type: 'check' }],
+  formSheet({ title: h ? 'Edit habit' : 'New habit', values: h || { active: true }, fields: [{ k: 'name', label: 'Habit' }, { k: 'slot', label: 'When do you usually do it? (where it sits on Today)', type: 'select', options: [{ v: '', l: 'Guess from the name' }, { v: 'am', l: 'Morning / before shift' }, { v: 'pm', l: 'Afternoon / before shift' }, { v: 'eve', l: 'Evening / after shift' }, { v: 'any', l: 'Anytime' }] }, { k: 'active', label: 'Active (show on Today)', type: 'check' }],
     onSave: v => { if (!v.name.trim()) return false; if (h) Object.assign(h, v); else S.habits.push({ id: uid(), ...v }); },
     onDelete: h ? () => { S.habits = S.habits.filter(x => x !== h); } : null });
 }
