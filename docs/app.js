@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '3.9';
+const VERSION = '4.0';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -163,7 +163,8 @@ function rollPct(g, seen = new Set()) {
   const v = []; if (allSteps(g).length) v.push(goalPct(g)); feeders(g).forEach(k => v.push(rollPct(k, new Set(seen))));
   return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0;
 }
-function ladderUp(g) { const out = [], seen = new Set([g.id]); let cur = g; while (cur) { const nx = cur.feeds.map(goalById).filter(x => x && !x.archived && !seen.has(x.id)).sort((a, b) => HZO[b.horizon] - HZO[a.horizon])[0]; if (!nx) break; out.push(nx); seen.add(nx.id); cur = nx; } return out; }
+function isEndGoal(g) { return !!g.isEnd || !g.feeds.some(id => { const x = goalById(id); return x && !x.archived; }); }
+function ladderUp(g) { const out = [], seen = new Set([g.id]); let cur = g; while (cur && !cur.isEnd) { const nx = cur.feeds.map(goalById).filter(x => x && !x.archived && !seen.has(x.id)).sort((a, b) => HZO[b.horizon] - HZO[a.horizon])[0]; if (!nx) break; out.push(nx); seen.add(nx.id); cur = nx; } return out; }
 function appUrl(name) { const a = S.apps.find(x => x.name === name); return a ? a.url : ''; }
 
 /* tasks */
@@ -265,7 +266,7 @@ const PAL = {
 function scene(p) {
   const c = PAL[p];
   const stars = p === 'night' ? [[30, 30], [80, 52], [140, 22], [190, 44], [230, 18], [340, 36], [370, 60], [110, 70], [60, 88]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.2" fill="#F4F1E6" opacity=".8"/>`).join('') : '';
-  return `<svg class="scene" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
+  return `<svg class="scene" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><defs>
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.sky[0]}"/><stop offset="1" stop-color="${c.sky[1]}"/></linearGradient>
 <filter id="wc" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" seed="8" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="10"/><feGaussianBlur stdDeviation="0.9"/></filter>
 <filter id="soft"><feGaussianBlur stdDeviation="9"/></filter></defs>
@@ -552,10 +553,21 @@ function journalPrompt(t) {
   const j = S.journal[t], wrote = j && Object.values(j).some(v => typeof v === 'string' ? v.trim() : v && typeof v === 'object' && Object.values(v).some(x => typeof x === 'string' && x.trim()));
   return `<button class="card jprompt" data-act="openJournalDay" data-v="${t}"><div class="jp">${esc(JPROMPTS[daySeed(t) % JPROMPTS.length])}</div><div class="jgo">${wrote ? 'Open today\'s entry ›' : 'Write tonight\'s entry ›'}</div></button>`;
 }
+/* v4.0 Today scoreboard on a painted mountain: habits / tasks / goal steps on top, you on the trail of an end goal (rollPct) */
+function climbGoals() { const act = activeGoals(), top = act.filter(isEndGoal).filter(g => g.horizon !== 'short' || !g.feeds.length);
+  const score = g => (S.focus.some(f => f === g.id || ladderUp(goalById(f) || { feeds: [] }).some(x => x.id === g.id)) ? 0 : 1) + (g.horizon === 'long' ? 0 : 0.5);
+  return top.sort((a, b) => score(a) - score(b) || HZO[b.horizon] - HZO[a.horizon] || a.title.localeCompare(b.title)); }
+function climbId() { let id = ''; try { id = localStorage.getItem('lifeplanner.ui.climb') || ''; } catch (e) { } const l = climbGoals(); return l.some(x => x.id === id) ? id : (l[0] ? l[0].id : ''); }
+function trailAt(pts, f) { const seg = []; let tot = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); tot += d; }
+  let L = tot * Math.max(0, Math.min(1, f)); for (let i = 0; i < seg.length; i++) { if (L <= seg[i]) { const k = seg[i] ? L / seg[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; } L -= seg[i]; } return pts[pts.length - 1]; }
 function scoreBoard(t) {
   const hs = activeHabits(), hd = hs.filter(h => habitDone(h.id, t)).length, ts = dayTasks(t), td = ts.filter(x => x.status === 'done').length, gs = ts.filter(x => x.goalId), gd = gs.filter(x => x.status === 'done').length;
   const tile = (n, of, l, act) => `<button class="sbt ${of && n >= of ? 'full' : ''}" ${act}><b>${n}<span>/${of}</span></b><i>${l}</i></button>`;
-  return `<div class="sboard">${tile(hd, hs.length, 'habits', 'data-act="moreGo" data-v="habits"')}${tile(td, ts.length, 'tasks', `data-act="calDay" data-v="${t}"`)}${gs.length ? tile(gd, gs.length, '🎯 goal steps', `data-act="calDay" data-v="${t}"`) : ''}</div>`;
+  const g = goalById(climbId()), pct = g ? rollPct(g) : 0, n = climbGoals().length;
+  const pts = [[14, 112], [70, 100], [112, 106], [160, 80], [196, 88], [238, 56], [268, 36], [292, 20]], cut = Math.max(2, Math.round(pts.length * 1)), [mx, my] = trailAt(pts, pct / 100);
+  const trail = 'M' + pts.map(p => p.join(' ')).join(' L');
+  const mtn = `<svg class="mtn" viewBox="0 0 340 120" preserveAspectRatio="none" aria-hidden="true"><path class="mt-b" d="M0 120 L0 78 L46 52 L92 74 L150 36 L206 66 L252 40 L300 62 L340 48 L340 120Z"/><path class="mt-f" d="M0 120 L0 104 L70 92 L118 100 L170 72 L210 82 L292 14 L340 70 L340 120Z"/><path class="mt-s" d="M292 14 L276 34 L286 30 L292 38 L300 30 L308 36Z"/><path class="mt-tr" d="${trail}" fill="none"/><path class="mt-done" d="${trail}" fill="none" pathLength="100" stroke-dasharray="${pct} 100"/><path class="mt-flag" d="M292 14 V2 L304 6 L292 10"/><circle class="mt-me" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5.5"/></svg>`;
+  return `<div class="climb"><div class="sboard">${tile(hd, hs.length, 'habits', 'data-act="moreGo" data-v="habits"')}${tile(td, ts.length, 'tasks', `data-act="calDay" data-v="${t}"`)}${gs.length ? tile(gd, gs.length, '🎯 goal steps', `data-act="calDay" data-v="${t}"`) : ''}</div>${g ? mtn : ''}${g ? `<div class="climbcap"><button class="cg" data-act="openGoal" data-id="${g.id}">⛰ <b>${esc(g.title.split(/ — |: /)[0])}</b> · ${pct}% of the way</button>${n > 1 ? `<button class="cn" data-act="climbNext" aria-label="Next end goal">›</button>` : ''}</div>` : ''}</div>`;
 }
 function renderToday() {
   const t = today(), ph = phase(), sh = shiftText(t);
@@ -729,10 +741,12 @@ function goalDetail(g) {
   const hz = { short: 'Short term', mid: 'Mid term', long: 'Long term' }[g.horizon];
   let h = `<div class="page-top">${backBtn('goalBack', 'Goals')}<span style="flex:1"></span><button class="btn sm" data-act="editGoal" data-id="${g.id}">Edit</button></div><div class="wrap" style="padding-top:0">
 <div class="gp">${g.pillars.map(p => { const pl = pillarById(p); return pl ? pl.icon + ' ' + esc(pl.name) : ''; }).join(' · ')}</div>
-<h2 style="margin-top:4px">${esc(g.title)}</h2>${!g.achieved && !g.archived ? `<button class="chip ${S.focus.includes(g.id) ? 'on' : ''}" style="margin-top:8px" data-act="focusToggle" data-id="${g.id}">${S.focus.includes(g.id) ? '★ Focus goal' : '☆ Make a focus goal'}</button>` : ''}
+<h2 style="margin-top:4px">${esc(g.title)}</h2>${!g.achieved && !g.archived ? `<button class="chip ${S.focus.includes(g.id) ? 'on' : ''}" style="margin-top:8px" data-act="focusToggle" data-id="${g.id}">${S.focus.includes(g.id) ? '★ Focus goal' : '☆ Make a focus goal'}</button>` : ''}${!g.archived && g.horizon !== 'short' ? `<button class="chip ${g.isEnd ? 'on' : ''}" style="margin-top:8px;margin-left:6px" data-act="endToggle" data-id="${g.id}">${g.isEnd ? '⛰ End goal' : '⛰ Make it an end goal'}</button>` : ''}
 <div class="meta" style="margin-top:4px">${hz}${g.deadline ? ' · by ' + fmt(g.deadline, { day: 'numeric', month: 'long', year: 'numeric' }) : ''}${g.achieved ? ' · 🏆 Achieved ' + fmt(g.achieved) : ''}</div>
-${allSteps(g).length ? `<div class="bar" style="margin-top:10px"><i style="width:${goalPct(g)}%"></i></div><div class="small muted" style="margin-top:4px">${goalPct(g)}% of steps done</div>` : ''}
-${(() => { const up = ladderUp(g); return `<div class="ladder">${[g, ...up].map((x, i) => `${i ? '<span class="la">→</span>' : ''}<button class="lchip hz-${x.horizon}" ${i ? `data-act="openGoal" data-id="${x.id}"` : ''}>${HZN[x.horizon]} · ${esc(x.title.length > 28 ? x.title.slice(0, 28) + '…' : x.title)}</button>`).join('')}${g.horizon !== 'long' ? `<button class="lchip add" data-act="linkUp" data-id="${g.id}">${feeds.length ? 'Edit ↑' : 'Link ↑'}</button>` : ''}</div>`; })()}
+${(() => { const own = allSteps(g).length, fb = feeders(g); if (!own && !fb.length) return ''; const tot = rollPct(g);
+  const parts = [own ? `own steps ${goalPct(g)}%` : '', fb.length ? `${fb.length} goal${fb.length > 1 ? 's' : ''} feeding it ${Math.round(fb.reduce((a, k) => a + rollPct(k), 0) / fb.length)}%` : ''].filter(Boolean);
+  return `<div class="bar" style="margin-top:10px"><i style="width:${tot}%"></i></div><div class="small muted" style="margin-top:4px"><b>${tot}% of the way</b>${parts.length > 1 || fb.length ? ' · ' + parts.join(' + ') : ' of steps done'}</div>`; })()}
+${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${(() => { const up = ladderUp(g); return `<div class="ladder">${[g, ...up].map((x, i) => `${i ? '<span class="la">→</span>' : ''}<button class="lchip hz-${x.horizon}" ${i ? `data-act="openGoal" data-id="${x.id}"` : ''}>${HZN[x.horizon]} · ${esc(x.title.length > 28 ? x.title.slice(0, 28) + '…' : x.title)}</button>`).join('')}${g.horizon !== 'long' ? `<button class="lchip add" data-act="linkUp" data-id="${g.id}">${feeds.length ? 'Edit ↑' : 'Link ↑'}</button>` : ''}</div>`; })()}
 ${fedBy.length ? `<div class="sect"><span class="grow">Goals building this · ${rollPct(g)}% overall</span><button data-act="linkDown" data-id="${g.id}">Edit</button></div><div class="list">${fedBy.map(k => `<button class="mrow" data-act="openGoal" data-id="${k.id}"><div class="tt"><div class="title">${k.achieved ? '🏆 ' : ''}${esc(k.title)}</div><div class="bar"><i style="width:${rollPct(k)}%"></i></div><div class="meta">${HZN[k.horizon]} term · ${rollPct(k)}%</div></div><span class="chev">›</span></button>`).join('')}</div>` : g.horizon !== 'short' ? `<button class="btn full" style="margin-top:12px" data-act="linkDown" data-id="${g.id}">＋ Link smaller goals that build this</button>` : ''}
 ${goalUpNext(g)}
 ${storyHtml(g)}
@@ -748,7 +762,7 @@ ${g.archived ? `<div class="sect">Archived ${g.archivedOn ? fmt(g.archivedOn) : 
   const linked = S.tasks.filter(t => t.goalId === g.id && t.status !== 'dropped').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
   h += `<button class="btn full" style="margin-top:16px" data-act="addPhase" data-g="${g.id}">＋ Phase</button></details>
 ${linked.length ? `<div class="sect">Recent tasks for this goal</div><div class="list">${linked.map(t => taskRow(t, { showDate: true })).join('')}</div>` : ''}
-<div class="row-btns">${!g.achieved && !g.archived ? `<button class="btn" data-act="achieveGoal" data-id="${g.id}">🏆 Achieved</button><button class="btn" data-act="archiveGoal" data-id="${g.id}">Archive…</button>` : `<button class="btn" data-act="restoreGoal" data-id="${g.id}">Restore to active</button>`}</div></div>`;
+<div class="row-btns">${!g.achieved && !g.archived ? `<button class="btn" data-act="achieveGoal" data-id="${g.id}">🏆 Achieved</button><button class="btn" data-act="archiveGoal" data-id="${g.id}">Archive…</button><button class="btn" data-act="goalCopy" data-id="${g.id}">⧉ Copy for another goal</button>` : `<button class="btn" data-act="restoreGoal" data-id="${g.id}">Restore to active</button>`}</div></div>`;
   return h;
 }
 function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" data-act="link">$1</a>'); }
@@ -1630,6 +1644,14 @@ const ACT = {
   back: () => { const h = HIST.pop(); if (!h) return; Object.assign(V, h.v); render(); window.scrollTo(0, h.y || 0); },
   closeSheet, link: () => true, howWorks: () => howSheet(),
   newTask: () => taskSheet(null),
+  endToggle: el => { const g = goalById(el.dataset.id); if (!g) return; g.isEnd = !g.isEnd; save(); render(); toast(g.isEnd ? 'End goal — its ladder stops here' : 'No longer an end goal'); },
+  goalCopy: el => { const g = goalById(el.dataset.id); if (!g) return; const cand = activeGoals().filter(x => x.id !== g.id && HZO[x.horizon] >= HZO[g.horizon] && !g.feeds.includes(x.id)).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || a.title.localeCompare(b.title));
+    openSheet(`<h3>Copy “${esc(g.title)}”</h3><p class="small muted">Makes a fresh copy with all its phases and steps (nothing ticked), feeding a different goal. Use it when you'll do this goal again at a different time for another ladder — e.g. "Train consistently" for MMA and again for the triathlon.</p><div class="sect">Which goal will the copy build?</div><div class="list">${cand.map(x => `<button class="mrow" data-act="goalCopyTo" data-id="${g.id}" data-v="${x.id}"><div class="tt"><div class="title">${esc(x.title)}</div><div class="meta">${HZN[x.horizon]} term</div></div><span class="chev">›</span></button>`).join('') || '<div class="empty">No bigger goals to link to.</div>'}</div>`); },
+  goalCopyTo: el => { const g = goalById(el.dataset.id), to = goalById(el.dataset.v); if (!g || !to) return; const c = JSON.parse(JSON.stringify(g));
+    c.id = uid(); c.feeds = [to.id]; c.title = g.title.split(' — for ')[0] + ' — for ' + to.title.split(/ — |: /)[0]; c.copyOf = g.id; delete c.achieved; delete c.archived; delete c.isEnd;
+    c.phases.forEach(p => { p.id = uid(); p.steps.forEach(st => { st.id = uid(); st.status = 'todo'; delete st.doneOn; delete st.countAdj; }); });
+    c.pillars = [...new Set([...(g.pillars || []), ...(to.pillars || [])])]; S.goals.push(normGoal(c)); save(); closeSheet(); V.goals.id = c.id; render(); toast('Copy made — it builds ' + to.title.split(/ — |: /)[0]); },
+  climbNext: () => { const l = climbGoals(); if (!l.length) return; const i = (l.findIndex(x => x.id === climbId()) + 1) % l.length; try { localStorage.setItem('lifeplanner.ui.climb', l[i].id); } catch (e) { } render(); },
   nbNext: () => { V.nbIdx = (V.nbIdx || 0) + 1; nextBar(true); },
   itGoalStep: () => { const d = IT && IT.base.date || today(); IT = null; goalPicker(d); },
   itTemplate: () => { const d = IT && IT.base.date || today(); IT = null; ACT.applyTemplate({ dataset: { v: d } }); },
@@ -2113,6 +2135,7 @@ load();
 S.lastOpen = today();
 try { if (!S.dedupe1) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const nd = dedupeTasks(); if (nd) setTimeout(() => toast(`Tidied ${nd} duplicate task${nd > 1 ? 's' : ''} — one copy of each goal step now`), 1200); } } catch (e) { console.error(e); }
 try { if (!S.dedupe2) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const n2 = dedupeSameDay(); if (n2) setTimeout(() => toast(`Removed ${n2} doubled-up repeat task${n2 > 1 ? 's' : ''} (like Spanish twice on one day)`), 2600); } } catch (e) { console.error(e); }
+try { if (!S.endSet1) { S.goals.forEach(g => { if (/^Coach while travelling/i.test(g.title) && !g.archived) { g.isEnd = true; S.endSet1 = today(); } }); } } catch (e) { }
 save();
 render();
 checkUpdates();
