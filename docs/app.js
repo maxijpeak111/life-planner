@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.7';
+const VERSION = '5.8';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -471,7 +471,7 @@ function glanceBar(t) {
 /* v4.4 "Why today matters" is one short paragraph (Maxi): what today's goal steps move you toward, why that end goal matters, and a line of philosophy (his own quotes or public-domain Stoic/classic lines, accurately attributed) */
 const WISE = [['Seneca', 'Whilst we are postponing, life speeds by.'], ['Seneca', 'It is not that we have a short space of time, but that we waste much of it.'], ['Epictetus', 'No great thing is produced suddenly.'], ['Epictetus', 'First say to yourself what you would be; and then do what you have to do.'], ['Marcus Aurelius', 'Do not act as if thou wert going to live ten thousand years.'], ['Marcus Aurelius', 'No longer talk at all about the kind of man that a good man ought to be, but be such.'], ['Lao Tzu', 'A journey of a thousand miles begins with a single step.'], ['Will Durant, on Aristotle', 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.']];
 function whyLines(t) {
-  const sh = g => esc(g.title.split(/ — |: /)[0]), ts = dayTasks(t).filter(x => x.goalId && goalById(x.goalId)), n = daySeed(t);
+  const sh = g => esc(g.title.split(/ — |: /)[0]), ts = dayTasks(t).filter(x => x.goalId && goalById(x.goalId) && !goalById(x.goalId).archived), n = daySeed(t);
   const goals = [...new Set(ts.map(x => x.goalId))].map(goalById), tops = [];
   goals.forEach(g => { const top = [g, ...ladderUp(g)].slice(-1)[0]; if (!tops.includes(top)) tops.push(top); });
   let txt;
@@ -497,11 +497,16 @@ function habitTile(t) {
   if (!hs.length) return `<div class="sect">Habits</div><button class="card empty" style="width:100%" data-act="moreGo" data-v="habits">Add your daily habits</button>`;
   const days = [...Array(7)].map((_, i) => addDays(t, i - 6));
   const closed = habitsClosed(), done = hs.filter(h => habitDone(h.id, t)).length;
-  const head = `<div class="sect"><button class="hfold" data-act="habitsFold"><span class="chev">${closed ? '▸' : '▾'}</span> Habits <span class="muted">${done}/${hs.length} today</span></button><span class="grow"></span><button data-act="moreGo" data-v="habits">Edit</button></div>`;
+  const head = `<div class="sect"><button class="hfold" data-act="habitsFold"><span class="chev">${closed ? '▸' : '▾'}</span> Your day <span class="muted">${done}/${hs.length} today</span></button><span class="grow"></span><button data-act="moreGo" data-v="habits">Edit</button></div>`;
   if (closed) return head;
-  return head + `<div class="htile card">${hs.map(h => {
+  const row = list => list.map(h => {
     const on = habitDone(h.id, t), n = streak(h.id);
-    return `<div class="hrow2"><button class="hc ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${t}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(h.name)}">${on ? '✓' : ''}</button><span class="hn">${esc(h.name)}</span><span class="hd">${days.map(d => `<i class="${habitDone(h.id, d) ? 'on' : ''}"></i>`).join('')}</span><span class="hs ${n ? '' : 'none'}">${n ? '🔥 ' + n : '–'}</span></div>`; }).join('')}</div>`;
+    return `<div class="hrow2"><button class="hc ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${t}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(h.name)}">${on ? '✓' : ''}</button><span class="hn">${esc(h.name)}</span><span class="hd">${days.map(d => `<i class="${habitDone(h.id, d) ? 'on' : ''}"></i>`).join('')}</span><span class="hs ${n ? '' : 'none'}">${n ? '🔥 ' + n : '–'}</span></div>`; }).join('');
+  const order = [['am', '🌅 Morning'], ['any', '☀️ Through the day'], ['pm', '☀️ Through the day'], ['eve', '🌙 Evening']], groups = {};
+  hs.forEach(h => { const k = habitSlot(h) === 'pm' ? 'any' : habitSlot(h); (groups[k] = groups[k] || []).push(h); });
+  const keys = ['am', 'any', 'eve'].filter(k => groups[k]);
+  if (keys.length < 2) return head + `<div class="htile card">${row(hs)}</div>`;
+  return head + `<div class="htile card">${keys.map(k => `<div class="hgrp">${order.find(o => o[0] === k)[1]}</div>` + row(groups[k])).join('')}</div>`;
 }
 function upNextStep(g) { return allSteps(g).find(s => s.status !== 'done' && !stepFull(s)) || null; }
 function goalUpNext(g) {
@@ -1842,7 +1847,7 @@ function setStepStatus(g, s, st) { s.status = st; s.doneOn = st === 'done' ? tod
 /* how many days in a row a step usually runs for, from its title ("for a week", "7 days in a row", "2 weeks") */
 function stepDays(s) { if (s.days) return s.days; if (stepTarget(s)) return 1; const t = s.title || ''; let m = t.match(/(\d+)\s*days?\b/i); if (m && +m[1] > 1 && +m[1] <= 31) return +m[1]; m = t.match(/(\d+|two|three)\s*weeks?\b/i); if (m) return 7 * ({ two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]); if (/(full|whole|for a|for one|this|a full|1)\s*week|every day this week|each day this week/i.test(t)) return 7; return 1; }
 /* count steps: "Complete 15 triathlon sessions" can be placed again and again; each ticked task counts, the step is done at the target */
-function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.match(/\b(\d{1,3})\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); if (m && new RegExp('\\b' + m[1] + '\\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)', 'i').test(t)) return 0; return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
+function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.match(/\b(\d{1,3})(?![\d.,]|\s*-?\s*(?:min|mins|minutes?|hours?|hrs?|h|km|k|m|mi|miles?|kg|%|laps?|weeks?|days?|months?)\b)\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); if (m && new RegExp('\\b' + m[1] + '\\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)', 'i').test(t)) return 0; return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
 function stepCount(s) { const ts = S.tasks.filter(t => t.status !== 'dropped' && (t.stepId === s.id || (t.extraSteps || []).some(x => x[1] === s.id))); return { done: ts.filter(t => t.status === 'done').length + (+s.countAdj || 0), planned: ts.filter(t => t.status === 'open').length }; }
 /* true when a step needs nothing more placing: a normal step with an open task, or a count step with enough planned + done */
 function stepFull(s) { const n = stepTarget(s); if (!n) return S.tasks.some(t => t.stepId === s.id && t.status === 'open'); const c = stepCount(s); return c.done + c.planned >= n; }
@@ -2261,6 +2266,8 @@ function mergeData(d) {
     else if (o.op === 'goalFeeds') { const g = goalById(o.id); if (g) { log({ op: o.op, id: o.id, was: g.feeds.slice() }); g.feeds = (o.feeds || []).filter(f => goalById(f)); } }
     else if (o.op === 'stepEdit') { const [, , st] = stepAt(o.goal, o.step); if (st) { log({ op: o.op, goal: o.goal, step: o.step, was: { title: st.title, note: st.note } }); if (o.title) st.title = o.title; if (o.note != null) st.note = o.note; } }
     else if (o.op === 'phaseRename') { const g = goalById(o.goal), ph = g && g.phases.find(x => x.id === o.phase); if (ph) { log({ op: o.op, goal: o.goal, phase: o.phase, was: ph.name }); ph.name = o.name; } }
+    else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; } }
+    else if (o.op === 'goalUnarchive') { const g = goalById(o.id); if (g && g.archived) { log({ op: o.op, id: o.id, note: g.archiveNote }); g.archived = false; g.archiveNote = ''; g.archivedOn = ''; } }
     else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
   } catch (e) { } });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
