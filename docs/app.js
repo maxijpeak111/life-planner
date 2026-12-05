@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.0';
+const VERSION = '4.1';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -736,6 +736,23 @@ function linkSheet(g, dir) {
   const groups = [0, 1, 2].map(r => [r, cand.filter(x => rank(x) === r)]).filter(([, l]) => l.length);
   openSheet(`<h3>${dir === 'up' ? 'What does this build toward?' : 'Which goals feed this one?'}</h3><p class="small muted">${esc(g.title)}</p><p class="small muted">Every active goal ${dir === 'up' ? 'at this level or bigger' : 'at this level or smaller'} is listed. Only tick the ones it really builds.</p>${cand.length ? groups.map(([r, l]) => `<div class="sect">${head[r]}</div><div class="list">${l.map(row).join('')}</div>`).join('') : '<div class="card empty">No goals at that level yet.</div>'}<div class="row-btns"><button class="btn primary" data-act="closeSheetRender">Done</button></div>`);
 }
+/* v4.1 goal page ladder as a staircase (Maxi chose B): the whole ladder this goal sits in, end goal at the top, earliest short goal at the bottom; 📍 = lowest unfinished rung */
+function ladderStairs(g) {
+  const top = [g, ...ladderUp(g)].slice(-1)[0], set = [], seen = new Set();
+  const walk = (x, d) => { if (seen.has(x.id) || d > 6) return; seen.add(x.id); set.push(x); S.goals.filter(k => !k.archived && k.feeds.includes(x.id) && !(k.isEnd && k.id !== top.id)).forEach(k => walk(k, d + 1)); };
+  walk(top, 0);
+  const edit = g.horizon !== 'long' || !g.isEnd ? `<button data-act="linkUp" data-id="${g.id}">${g.feeds.length ? 'Edit links' : 'Link ↑'}</button>` : '';
+  if (set.length < 2) return `<div class="sect"><span class="grow">Ladder</span>${edit}</div><div class="card small muted">${g.isEnd || g.horizon === 'long' ? 'No smaller goals build this yet. Link short and mid goals to it to see the climb.' : 'This goal isn’t linked to a bigger goal yet.'}</div>`;
+  const dt = x => x.start || x.deadline || '';
+  set.sort((a, b) => (a.id === top.id ? -1 : b.id === top.id ? 1 : 0) || HZO[b.horizon] - HZO[a.horizon] || (dt(b) || '0').localeCompare(dt(a) || '0'));
+  const bottomUp = set.slice().reverse(), here = bottomUp.find(x => !x.achieved && rollPct(x) < 100);
+  const my = x => x ? fmt(x, { month: 'short', year: 'numeric' }) : '', n = set.length;
+  const rows = set.map((x, i) => { const lvl = n - 1 - i, ind = Math.min(lvl, 5) * 12, cls = (x.id === top.id ? ' end' : '') + (here && x.id === here.id ? ' here' : '') + (x.id === g.id ? ' me' : '') + (x.achieved ? ' won' : '');
+    const when = x.start && x.deadline ? my(x.start) + '–' + my(x.deadline) : x.deadline ? 'by ' + my(x.deadline) : x.start ? 'from ' + my(x.start) : '';
+    return `<button class="stair${cls}" style="margin-left:${ind}px" ${x.id === g.id ? '' : `data-act="openGoal" data-id="${x.id}"`}><span class="sn">${x.id === top.id ? '⛰ ' : here && x.id === here.id ? '📍 ' : x.achieved ? '🏆 ' : ''}${esc(x.title.split(/ — |: /)[0])}</span><span class="sm">${x.id === top.id ? 'End goal' : HZN[x.horizon]}${when ? ' · ' + when : ''} · ${rollPct(x)}%${x.id === g.id ? ' · this goal' : ''}</span><span class="sbar"><i style="width:${rollPct(x)}%"></i></span></button>`; }).join('');
+  const ns = here && upNextStep(here), nt = ns && stepTask(ns.id), cm = ns && countMeta(ns);
+  return `<div class="sect"><span class="grow">Ladder</span>${edit}</div><div class="stairs">${rows}</div>${ns ? `<button class="nextstep" data-act="stepInfo" data-g="${here.id}" data-s="${ns.id}"><span class="muted">Next step${here.id !== g.id ? ' · ' + esc(here.title.split(/ — |: /)[0]) : ''}:</span> ${esc(ns.title)}${cm ? ' · ' + esc(cm) : nt && nt.status === 'open' ? ' · 📅 ' + fmt(nt.date, { weekday: 'short', day: 'numeric' }) : ''}</button>` : ''}`;
+}
 function goalDetail(g) {
   const feeds = g.feeds.map(goalById).filter(Boolean), fedBy = S.goals.filter(x => x.feeds.includes(g.id));
   const hz = { short: 'Short term', mid: 'Mid term', long: 'Long term' }[g.horizon];
@@ -746,7 +763,7 @@ function goalDetail(g) {
 ${(() => { const own = allSteps(g).length, fb = feeders(g); if (!own && !fb.length) return ''; const tot = rollPct(g);
   const parts = [own ? `own steps ${goalPct(g)}%` : '', fb.length ? `${fb.length} goal${fb.length > 1 ? 's' : ''} feeding it ${Math.round(fb.reduce((a, k) => a + rollPct(k), 0) / fb.length)}%` : ''].filter(Boolean);
   return `<div class="bar" style="margin-top:10px"><i style="width:${tot}%"></i></div><div class="small muted" style="margin-top:4px"><b>${tot}% of the way</b>${parts.length > 1 || fb.length ? ' · ' + parts.join(' + ') : ' of steps done'}</div>`; })()}
-${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${(() => { const up = ladderUp(g); return `<div class="ladder">${[g, ...up].map((x, i) => `${i ? '<span class="la">→</span>' : ''}<button class="lchip hz-${x.horizon}" ${i ? `data-act="openGoal" data-id="${x.id}"` : ''}>${HZN[x.horizon]} · ${esc(x.title.length > 28 ? x.title.slice(0, 28) + '…' : x.title)}</button>`).join('')}${g.horizon !== 'long' ? `<button class="lchip add" data-act="linkUp" data-id="${g.id}">${feeds.length ? 'Edit ↑' : 'Link ↑'}</button>` : ''}</div>`; })()}
+${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${ladderStairs(g)}
 ${fedBy.length ? `<div class="sect"><span class="grow">Goals building this · ${rollPct(g)}% overall</span><button data-act="linkDown" data-id="${g.id}">Edit</button></div><div class="list">${fedBy.map(k => `<button class="mrow" data-act="openGoal" data-id="${k.id}"><div class="tt"><div class="title">${k.achieved ? '🏆 ' : ''}${esc(k.title)}</div><div class="bar"><i style="width:${rollPct(k)}%"></i></div><div class="meta">${HZN[k.horizon]} term · ${rollPct(k)}%</div></div><span class="chev">›</span></button>`).join('')}</div>` : g.horizon !== 'short' ? `<button class="btn full" style="margin-top:12px" data-act="linkDown" data-id="${g.id}">＋ Link smaller goals that build this</button>` : ''}
 ${goalUpNext(g)}
 ${storyHtml(g)}

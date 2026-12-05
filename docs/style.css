@@ -510,3 +510,15 @@ html.dark .mt-b{fill:#2E4257}html.dark .mt-f{fill:#3D5670}html.dark .mt-s{fill:#
 .climbcap{display:flex;align-items:center;gap:6px;padding:8px 10px 10px;background:var(--card);border-top:1px solid var(--line)}
 .climbcap .cg{flex:1;min-width:0;text-align:left;font-size:13px;color:var(--text);padding:4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .climbcap .cn{background:var(--card2);border-radius:10px;padding:5px 12px;font-size:18px;color:var(--accent-ink)}
+/* v4.1 staircase */
+.stairs{display:flex;flex-direction:column;gap:6px}
+.stair{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;gap:2px}
+.stair .sn{font-size:15px;font-weight:600;color:var(--text)}
+.stair .sm{font-size:12px;color:var(--muted)}
+.stair .sbar{display:block;width:100%;height:4px;border-radius:2px;background:var(--card2);margin-top:4px;overflow:hidden}
+.stair .sbar i{display:block;height:4px;background:#1D9E75}
+.stair.end{background:color-mix(in srgb,var(--warm) 14%,var(--card));border-color:color-mix(in srgb,var(--warm) 50%,var(--line))}
+.stair.here{background:color-mix(in srgb,#1D9E75 12%,var(--card));border-color:color-mix(in srgb,#1D9E75 55%,var(--line))}
+.stair.me{box-shadow:0 0 0 2px var(--accent) inset}
+.stair.won .sn{color:var(--muted)}
+.nextstep{display:block;width:100%;text-align:left;margin-top:8px;font-size:13px;background:var(--card2);border-radius:10px;padding:9px 12px;color:var(--text)}
