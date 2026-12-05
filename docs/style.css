@@ -584,3 +584,21 @@ html.dark .nostep{color:#F5C27A}
 /* v4.10 planned ≠ done: planned is calendar blue, ✓ green only means done */
 .plc{color:var(--accent-ink);font-weight:600}
 .okline.plc{color:var(--accent-ink)}
+/* v5.0 main goals list */
+.fchips{margin-top:8px}
+.chip.sm{font-size:12px;padding:5px 10px;min-height:0}
+.mainrow{display:flex;align-items:stretch;gap:6px;margin-top:10px}
+.maincard{flex:1;min-width:0;display:block;text-align:left;border-radius:14px;padding:11px 13px;background:color-mix(in srgb,var(--warm) 10%,var(--card));border:1px solid color-mix(in srgb,var(--warm) 40%,var(--line))}
+.maincard.sm{width:100%;margin-top:8px;padding:9px 12px}
+.maincard.hi{border-width:2px;border-color:var(--warm)}
+.maincard.lat{opacity:.75}
+.mct{font-size:16px;font-weight:600;color:var(--text)}
+.mcm{font-size:12px;color:var(--muted);margin-top:2px}
+.mcb{height:5px;border-radius:3px;background:color-mix(in srgb,var(--warm) 20%,var(--card2));margin-top:7px;overflow:hidden}
+.mcb i{display:block;height:5px;background:var(--warm)}
+.ordb{display:flex;flex-direction:column;gap:4px}
+.ordb button{flex:1;width:36px;border-radius:10px;background:var(--card2);color:var(--accent-ink);font-size:13px}
+.ordb button:disabled{opacity:.3}
+.mainhead{margin-top:8px;background:color-mix(in srgb,var(--warm) 10%,var(--card));border-color:color-mix(in srgb,var(--warm) 40%,var(--line))}
+.tidy{display:block;width:100%;text-align:left;margin-top:14px;font-size:14px;color:var(--text)}
+.lnk{color:var(--accent-ink);text-decoration:underline;font-size:inherit}
