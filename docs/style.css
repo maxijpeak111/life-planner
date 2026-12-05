@@ -527,3 +527,10 @@ html.dark .mt-b{fill:#2E4257}html.dark .mt-f{fill:#3D5670}html.dark .mt-s{fill:#
 html.dark .nostep{color:#F5C27A}
 .warnc{margin-top:12px;background:color-mix(in srgb,#EF9F27 12%,var(--card));border-color:color-mix(in srgb,#EF9F27 45%,var(--line));font-size:14px;display:flex;flex-direction:column;align-items:flex-start}
 .gnote{margin-top:6px;font-size:14px;color:var(--muted);white-space:pre-wrap}
+/* v4.3 week goal steps */
+.wline.wgoal{align-items:flex-start;background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:8px;padding:5px 8px;margin-top:6px}
+.wline.wgoal .wgi{flex:none;width:18px;text-align:center}
+.wline.wgoal>span:last-child{display:flex;flex-direction:column;font-weight:600}
+.wline.wgoal .wgm{font-weight:400;font-size:11px;color:var(--accent-ink)}
+.wline.wgoal.done>span:last-child{text-decoration:none;color:var(--faint)}
+.gcount{font-size:11px;color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 14%,transparent);padding:1px 6px;border-radius:6px;margin-right:4px}

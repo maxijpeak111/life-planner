@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.2';
+const VERSION = '4.3';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -610,8 +610,9 @@ function calWeek() {
   h += `<div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" data-act="shiftWeek" data-v="${ws}">Enter shifts</button><button class="btn sm" data-act="openWeekly" data-v="${ws}">Weekly review</button></div>`;
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i), ts = dayTasks(d), st = statsRange(d, d);
-    h += `<button class="wday ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><div class="wh"><b>${fmt(d, { weekday: 'short', day: 'numeric' })}</b><span>${shiftText(d) ? `<span class="shiftpill">${esc(shiftText(d))}</span>` : ''} ${ts.length ? st.pct + '%' : ''}</span></div>
-${dayPlans(d).map(x => `<div class="wline"><i class="dot" style="background:${KIND[x.cat || 'social'].color}"></i><span><b>◆ ${x.allDay ? 'All day' : esc(x.time || '')}</b> ${esc(x.title)}</span></div>`).join('')}${ts.slice(0, 8).map(x => `<div class="wline ${x.status === 'done' ? 'done' : ''}"><i class="dot dot-${x.tag}"></i><span>${x.priority ? '★ ' : ''}${esc(x.title)}${x.goalId && goalById(x.goalId) ? ` <span class="gbadge">⛰ ${esc(goalById(x.goalId).title.split(/ — | - /)[0])}</span>` : ''}</span></div>`).join('')}${ts.length > 8 ? `<div class="small muted" style="margin-top:4px">+${ts.length - 8} more</div>` : ''}${!ts.length && !dayPlans(d).length ? '<div class="small muted" style="margin-top:4px">Nothing planned</div>' : ''}</button>`;
+    h += `<button class="wday ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><div class="wh"><b>${fmt(d, { weekday: 'short', day: 'numeric' })}</b><span>${ts.some(x => x.goalId) ? `<span class="gcount">🎯 ${ts.filter(x => x.goalId).length}</span>` : ''}${shiftText(d) ? `<span class="shiftpill">${esc(shiftText(d))}</span>` : ''} ${ts.length ? st.pct + '%' : ''}</span></div>
+${dayPlans(d).map(x => `<div class="wline"><i class="dot" style="background:${KIND[x.cat || 'social'].color}"></i><span><b>◆ ${x.allDay ? 'All day' : esc(x.time || '')}</b> ${esc(x.title)}</span></div>`).join('')}${(() => { const gs = ts.filter(x => x.goalId && goalById(x.goalId)), rest = ts.filter(x => !gs.includes(x)), lim = Math.max(0, 8 - gs.length);
+  return gs.map(x => { const g = goalById(x.goalId), cs = x.stepId && findStep(g, x.stepId), ct = stepTarget(cs), extra = x.spanLen ? ` · Day ${x.spanIdx}/${x.spanLen}` : ct ? ` · ↻ ${Math.min(stepCount(cs).done, ct)}/${ct}` : ''; return `<div class="wline wgoal ${x.status === 'done' ? 'done' : ''}"><span class="wgi">${x.status === 'done' ? '✓' : '🎯'}</span><span>${esc(x.title)}<span class="wgm">${esc(g.title.split(/ — |: /)[0])}${extra}</span></span></div>`; }).join('') + rest.slice(0, lim).map(x => `<div class="wline ${x.status === 'done' ? 'done' : ''}"><i class="dot dot-${x.tag}"></i><span>${x.priority ? '★ ' : ''}${esc(x.title)}</span></div>`).join('') + (rest.length > lim ? `<div class="small muted" style="margin-top:4px">+${rest.length - lim} more</div>` : ''); })()}${!ts.length && !dayPlans(d).length ? '<div class="small muted" style="margin-top:4px">Nothing planned</div>' : ''}</button>`;
   }
   const rr = repeatRows(ws); if (rr) h += `<div class="sect">Repeating tasks this week</div>` + rr;
   h += `<div class="sect">This week</div>` + statsHtml(statsRange(ws, we));
@@ -628,10 +629,15 @@ function calMonth() {
     const hasPlan = dayPlans(d).length;
     const tags = [...new Set(ts.map(x => x.tag))];
     const flag = mItems.some(it => it[0] === d) ? '⛳' : '';
-    h += `<button class="mcell ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><span>${n}</span>${S.shifts[d] && !S.shifts[d].off ? '<span class="flag">💼</span>' : ''}${hasPlan ? '<span class="flag">◆</span>' : ''}${flag ? `<span class="flag">${flag}</span>` : ''}<span class="dots">${tags.map(k => `<i class="dot dot-${k}"></i>`).join('')}</span></button>`;
+    h += `<button class="mcell ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><span>${n}</span>${S.shifts[d] && !S.shifts[d].off ? '<span class="flag">💼</span>' : ''}${hasPlan ? '<span class="flag">◆</span>' : ''}${flag ? `<span class="flag">${flag}</span>` : ''}${ts.some(x => x.goalId) ? '<span class="flag">🎯</span>' : ''}<span class="dots">${tags.map(k => `<i class="dot dot-${k}"></i>`).join('')}</span></button>`;
   }
-  h += '</div><div class="small muted" style="margin-top:8px">💼 shift · ◆ plan · ⛳ goal deadline, event or trip · dots = task types</div>';
-  h += `<div class="sect">Goals & milestones this month</div>${mItems.length ? `<div class="card">${mItems.map(([d, tx, gid]) => `<button class="yrow" style="width:100%;text-align:left" data-act="${gid ? 'openGoal' : 'calDay'}" data-${gid ? 'id' : 'v'}="${gid || d}"><span class="d">${Number(d.slice(8))}</span><span>${esc(tx)}</span></button>`).join('')}</div>` : '<div class="card empty small">No goal deadlines or milestones this month.</div>'}`;
+  h += '</div><div class="small muted" style="margin-top:8px">💼 shift · ◆ plan · 🎯 goal step · ⛳ goal deadline, event or trip · dots = task types</div>';
+  h += `<div class="sect">Goals finishing & milestones this month</div>${mItems.length ? `<div class="card">${mItems.map(([d, tx, gid]) => `<button class="yrow" style="width:100%;text-align:left" data-act="${gid ? 'openGoal' : 'calDay'}" data-${gid ? 'id' : 'v'}="${gid || d}"><span class="d">${Number(d.slice(8))}</span><span>${esc(tx)}</span></button>`).join('')}</div>` : '<div class="card empty small">No goal deadlines or milestones this month.</div>'}`;
+  const mt = S.tasks.filter(x => x.date.startsWith(mk) && x.status !== 'dropped' && x.goalId && goalById(x.goalId)), byG = {};
+  mt.forEach(x => { (byG[x.goalId] = byG[x.goalId] || []).push(x); });
+  const wk = Object.entries(byG).map(([gid, l]) => [goalById(gid), l]).sort((a, b) => b[1].length - a[1].length);
+  h += `<div class="sect">Goals you're working on this month</div>${wk.length ? `<div class="list">${wk.map(([g, l]) => { const dn = l.filter(x => x.status === 'done').length, nx = l.filter(x => x.status === 'open').sort((a, b) => a.date.localeCompare(b.date))[0];
+    return `<button class="mrow" data-act="openGoal" data-id="${g.id}"><div class="tt"><div class="title">${esc(g.title.split(/ — |: /)[0])}</div><div class="meta">🎯 ${l.length} step${l.length > 1 ? 's' : ''} planned · ${dn} done${nx ? ' · next ' + fmt(nx.date, { weekday: 'short', day: 'numeric' }) : ''} · ${rollPct(g)}% of the way</div></div><span class="chev">›</span></button>`; }).join('')}</div>` : '<div class="card empty small">No goal steps placed this month yet. Use ＋ → Goal step, or Plan → Up next.</div>'}`;
   const st = statsRange(mk + '-01', mk + '-' + z(days));
   return h + `<div class="sect">This month</div>` + statsHtml(st);
 }
