@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.6';
+const VERSION = '4.7';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -746,7 +746,7 @@ function noAreaList() { const gs = areaGoals('none'); return `<div class="pp-hea
 function untracked() { return activeGoals().filter(g => !g.isEnd && g.horizon !== 'long' && !g.feeds.some(id => { const x = goalById(id); return x && !x.archived; }) && !feeders(g).length); }
 function trackGoals(head, endId) { const out = [], seen = new Set(); const walk = (x, d) => { if (seen.has(x.id) || d > 6) return; seen.add(x.id); out.push(x); S.goals.filter(k => !k.archived && k.feeds.includes(x.id) && !k.isEnd).forEach(k => walk(k, d + 1)); }; walk(head, 0); return out; }
 function areaEnds(pid) { return S.goals.filter(g => !g.archived && !g.achieved && g.pillars.includes(pid) && isEndGoal(g) && (g.isEnd || g.horizon === 'long' || feeders(g).length)).sort((a, b) => (S.focus.includes(b.id) ? 1 : 0) - (S.focus.includes(a.id) ? 1 : 0) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
-function trackName(h) { return h.trackName || h.title.split(/ — |: /)[0]; }
+function trackName(h) { if (h.trackName) return h.trackName; let n = h.title.split(/\s[—–-]\s|:|\s\/\s|\(|,/)[0].replace(/\s+(in|by|before|from)\s+.*$/i, '').replace(/\s+20\d\d.*$/, '').trim(); if (n.length > 24) n = n.slice(0, 22).replace(/\s+\S*$/, '') + '…'; return n || h.title.slice(0, 20); }
 function rungStep(g, s) { const t = stepTask(s.id), cm = countMeta(s), placed = cm ? stepFull(s) : t && t.status === 'open';
   return `<div class="rstep${fl(s.id)}"><button class="rtick" data-act="rungTick" data-g="${g.id}" data-s="${s.id}" aria-label="Mark done"></button><div class="tt" data-act="stepInfo" data-g="${g.id}" data-s="${s.id}"><div class="title">${esc(s.title)}</div>${cm || placed ? `<div class="meta">${cm ? esc(cm) : '<span class="okc">📅 ' + fmt(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</span>'}</div>` : ''}${s.note ? `<div class="meta">✎ ${esc(s.note)}</div>` : ''}</div>${placed && !cm ? '' : `<button class="btn sm" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">${cm && stepCount(s).planned ? '＋ Another' : 'Place'}</button>`}</div>`; }
 function rungHtml(g, cur, endG) {
@@ -1748,7 +1748,7 @@ const ACT = {
   allDoneNo: () => { closeSheet(); render(); },
   aEnd: el => { V.aEnd = V.aEnd || {}; V.aEnd[el.dataset.p] = el.dataset.v; V.rungOpen = ''; render(); },
   aTrk: el => { V.aTrk = V.aTrk || {}; V.aTrk[el.dataset.e] = el.dataset.v; V.rungOpen = ''; render(); },
-  trkRename: el => { const g = goalById(el.dataset.id); if (!g) return; const n = prompt('Name this track (e.g. Triathlon, Combat, Running)', g.trackName || ''); if (n === null) return; g.trackName = n.trim(); save(); render(); },
+  trkRename: el => { const g = goalById(el.dataset.id); if (!g) return; const n = prompt('Track name (leave empty to go back to the automatic name)', g.trackName || trackName(g)); if (n === null) return; g.trackName = n.trim(); save(); render(); },
   rungOpen: el => { V.rungOpen = V.rungOpen === el.dataset.id ? '' : el.dataset.id; render(); },
   rungTick: el => { const g = goalById(el.dataset.g), st = g && findStep(g, el.dataset.s); if (!st) return; if (stepTarget(st)) { st.countAdj = (+st.countAdj || 0) + 1; if (stepCount(st).done >= stepTarget(st)) setStepStatus(g, st, 'done'); } else setStepStatus(g, st, 'done'); save(); render(); toast('✓ ' + st.title, 'Undo', () => { if (stepTarget(st) && st.countAdj) { st.countAdj--; if (st.status === 'done' && stepCount(st).done < stepTarget(st)) setStepStatus(g, st, 'doing'); } else setStepStatus(g, st, 'todo'); save(); render(); }); },
   nbNext: () => { V.nbIdx = (V.nbIdx || 0) + 1; nextBar(true); },
