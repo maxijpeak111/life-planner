@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.2';
+const VERSION = '6.3';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -641,7 +641,7 @@ function calMonth() {
     const hasPlan = dayPlans(d).length;
     const tags = [...new Set(ts.map(x => x.tag))];
     const flag = mItems.some(it => it[0] === d) ? '⛳' : '';
-    h += `<button class="mcell ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><span>${n}</span>${S.shifts[d] && !S.shifts[d].off ? '<span class="flag">💼</span>' : ''}${hasPlan ? '<span class="flag">◆</span>' : ''}${flag ? `<span class="flag">${flag}</span>` : ''}${ts.some(x => x.goalId) ? '<span class="flag">🎯</span>' : ''}<span class="dots">${tags.map(k => `<i class="dot dot-${k}"></i>`).join('')}</span></button>`;
+    h += `<button class="mcell ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><span>${n}</span><span class="ficons">${S.shifts[d] && !S.shifts[d].off ? '<span class="flag">💼</span>' : ''}${hasPlan ? '<span class="flag">◆</span>' : ''}${flag ? `<span class="flag">${flag}</span>` : ''}${ts.some(x => x.goalId) ? '<span class="flag">🎯</span>' : ''}</span><span class="dots">${tags.map(k => `<i class="dot dot-${k}"></i>`).join('')}</span></button>`;
   }
   h += '</div><div class="small muted" style="margin-top:8px">💼 shift · ◆ plan · 🎯 goal step · ⛳ goal deadline, event or trip · dots = task types</div>';
   h += `<div class="sect">Goals finishing & milestones this month</div>${mItems.length ? `<div class="card">${mItems.map(([d, tx, gid]) => `<button class="yrow" style="width:100%;text-align:left" data-act="${gid ? 'openGoal' : 'calDay'}" data-${gid ? 'id' : 'v'}="${gid || d}"><span class="d">${Number(d.slice(8))}</span><span>${esc(tx)}</span></button>`).join('')}</div>` : '<div class="card empty small">No goal deadlines or milestones this month.</div>'}`;

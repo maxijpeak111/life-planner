@@ -609,3 +609,8 @@ html.dark .nostep{color:#F5C27A}
 /* v6.1 tap a goal's name to rename it */
 .gtitle,.mgtitle{cursor:pointer}
 .gtitle .ren,.mgtitle .ren{font-size:.6em;opacity:.45;vertical-align:middle;margin-left:4px}
+/* v6.3 month grid: columns always fit the screen, icons on one line, cells grow instead of spilling */
+.month{grid-template-columns:repeat(7,minmax(0,1fr))}
+.mcell{aspect-ratio:auto;min-height:62px;min-width:0;overflow:hidden}
+.mcell .ficons{display:flex;gap:1px;justify-content:center;flex-wrap:wrap;line-height:1;margin-top:2px;min-height:12px}
+.mcell .flag{font-size:10px}
