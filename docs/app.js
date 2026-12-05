@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.6';
+const VERSION = '5.7';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -1260,8 +1260,8 @@ function claudeSummary() {
   [...mains, ...rest].forEach(g => { L.push(`- ${g.title} [${g.id}] · ${g.isEnd ? 'end' : g.horizon} · ${rollPct(g)}%${g.deadline ? ' · by ' + whenTxt(g, 'deadline') : ''}${g.feeds.length ? ' · builds ' + g.feeds.map(f => (goalById(f) || {}).title || f).map(x => x.split(/ — |: /)[0]).join(', ') : ''}${g.prio === 'high' ? ' · PRIORITY' : ''}`);
     allSteps(g).forEach(st => { const tk = S.tasks.filter(x => x.stepId === st.id && x.status !== 'dropped').map(x => x.date).sort(); L.push(`    ${st.status === 'done' ? '[x]' : st.status === 'doing' ? '[~]' : '[ ]'} ${st.title} [${st.id}]${stepTarget(st) ? ' ' + countMeta(st) : ''}${tk.length ? ' · on ' + tk.slice(0, 4).join(', ') + (tk.length > 4 ? ' +' + (tk.length - 4) : '') : ''}`); }); });
   L.push('', 'NEXT 8 WEEKS (tasks, plans, shifts):');
-  for (let d = t; d <= end; d = addDays(d, 1)) { const ts = S.tasks.filter(x => x.date === d && x.status !== 'dropped'), sh = S.shifts[d]; if (!ts.length && !(sh && sh.start)) continue;
-    L.push(`${d} ${DOW[dow(d)]}${sh && sh.start ? ' · shift ' + sh.start + '–' + (sh.end || '') : ''}`); ts.forEach(x => L.push(`    ${x.status === 'done' ? '[x]' : '[ ]'} ${x.kind === 'plan' ? '◆ ' : ''}${x.time ? x.time + ' ' : ''}${x.title}${x.stepId ? ' → step ' + x.stepId : ''} [${x.id}]`)); }
+  for (let d = t; d <= end; d = addDays(d, 1)) { const ts = S.tasks.filter(x => x.date === d && x.status !== 'dropped'), sh = S.shifts[d]; if (!ts.length && !(sh && (sh.start || sh.off))) continue;
+    L.push(`${d} ${DOW[dow(d)]}${sh && sh.off ? ' · day off' : sh && sh.start ? ' · shift ' + sh.start + '–' + (sh.end || '') : ''}`); ts.forEach(x => L.push(`    ${x.status === 'done' ? '[x]' : '[ ]'} ${x.kind === 'plan' ? '◆ ' : ''}${x.time ? x.time + ' ' : ''}${x.title}${x.stepId ? ' → step ' + x.stepId : ''} [${x.id}]`)); }
   L.push('', 'REPEATS: ' + S.recurring.filter(r => !r.paused).map(r => r.title + (r.mode === 'week' ? ' ' + (r.perWeek || 1) + '×/wk' : ' set days')).join(' · '));
   return L.join('\n');
 }
@@ -1396,9 +1396,9 @@ function bandHtml(b) {
 function dayBlocks(d, emptyMsg = 'Nothing planned yet. Tap ＋ for a task, goal step or template.', skip = '', hb = null) {
   const tasks = dayTasks(d).filter(x => x.id !== skip), plans = dayPlans(d), sh = S.shifts[d], out = [], H = hb || { am: '', pm: '', eve: '', any: '' };
   const hourOf = p => p.allDay ? -1 : p.time ? Number(p.time.slice(0, 2)) : 12;
-  if (!tasks.length && !plans.length && !(sh && sh.start) && !Object.values(H).join('')) return `<div class="blk"><div class="empty">${emptyMsg}</div></div>`;
+  if (!tasks.length && !plans.length && !(sh && sh.start && !sh.off) && !Object.values(H).join('')) return `<div class="blk"><div class="empty">${emptyMsg}</div></div>`;
   plans.filter(p => p.allDay).forEach(p => out.push(bandHtml({ plan: p })));
-  if (sh && sh.start) {
+  if (sh && sh.start && !sh.off) {
     const st = sh.start, after = t => t.slot === 'eve' || (t.time && t.time >= st);
     const before = tasks.filter(t => !after(t)), aft = tasks.filter(after);
     plans.filter(p => !p.allDay && (p.time || '00:00') < st).forEach(p => out.push(bandHtml({ plan: p })));
@@ -2259,6 +2259,8 @@ function mergeData(d) {
       ph.steps = ph.steps.filter(x => x !== st); log({ op: o.op, goal: g.id, phase: ph.id, stepData: st, why: o.why || '' }); }
     else if (o.op === 'phaseRemoveEmpty') { const g = goalById(o.goal); if (g) g.phases = g.phases.filter(ph => ph.id !== o.phase || ph.steps.length); }
     else if (o.op === 'goalFeeds') { const g = goalById(o.id); if (g) { log({ op: o.op, id: o.id, was: g.feeds.slice() }); g.feeds = (o.feeds || []).filter(f => goalById(f)); } }
+    else if (o.op === 'stepEdit') { const [, , st] = stepAt(o.goal, o.step); if (st) { log({ op: o.op, goal: o.goal, step: o.step, was: { title: st.title, note: st.note } }); if (o.title) st.title = o.title; if (o.note != null) st.note = o.note; } }
+    else if (o.op === 'phaseRename') { const g = goalById(o.goal), ph = g && g.phases.find(x => x.id === o.phase); if (ph) { log({ op: o.op, goal: o.goal, phase: o.phase, was: ph.name }); ph.name = o.name; } }
     else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
   } catch (e) { } });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
