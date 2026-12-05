@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.1';
+const VERSION = '6.2';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -1847,7 +1847,7 @@ function setStepStatus(g, s, st) { s.status = st; s.doneOn = st === 'done' ? tod
 /* how many days in a row a step usually runs for, from its title ("for a week", "7 days in a row", "2 weeks") */
 function stepDays(s) { if (s.days) return s.days; if (stepTarget(s)) return 1; const t = s.title || ''; let m = t.match(/(\d+)\s*days?\b/i); if (m && +m[1] > 1 && +m[1] <= 31) return +m[1]; m = t.match(/(\d+|two|three)\s*weeks?\b/i); if (m) return 7 * ({ two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]); if (/(full|whole|for a|for one|this|a full|1)\s*week|every day this week|each day this week/i.test(t)) return 7; return 1; }
 /* count steps: "Complete 15 triathlon sessions" can be placed again and again; each ticked task counts, the step is done at the target */
-function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.match(/\b(\d{1,3})(?![\d.,]|\s*-?\s*(?:min|mins|minutes?|hours?|hrs?|h|km|k|m|mi|miles?|kg|%|laps?|weeks?|days?|months?)\b)\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); if (m && new RegExp('\\b' + m[1] + '\\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)', 'i').test(t)) return 0; return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
+function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.replace(/\d+\s*[–-]\s*\d+/g, ' ').match(/\b(\d{1,3})(?![\d.,]|\s*-?\s*(?:min|mins|minutes?|hours?|hrs?|h|km|k|m|mi|miles?|kg|%|laps?|weeks?|days?|months?)\b)\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); if (m && new RegExp('\\b' + m[1] + '\\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)', 'i').test(t)) return 0; return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
 function stepCount(s) { const ts = S.tasks.filter(t => t.status !== 'dropped' && (t.stepId === s.id || (t.extraSteps || []).some(x => x[1] === s.id))); return { done: ts.filter(t => t.status === 'done').length + (+s.countAdj || 0), planned: ts.filter(t => t.status === 'open').length }; }
 /* true when a step needs nothing more placing: a normal step with an open task, or a count step with enough planned + done */
 function stepFull(s) { const n = stepTarget(s); if (!n) return S.tasks.some(t => t.stepId === s.id && t.status === 'open'); const c = stepCount(s); return c.done + c.planned >= n; }
