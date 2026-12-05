@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.3';
+const VERSION = '6.4';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -885,7 +885,7 @@ function ladderStairs(g) {
 }
 /* v4.8 every placed step of this goal, any phase, with its dates (multi-day shown as a range) */
 function plannedList(g) {
-  const ts = S.tasks.filter(t => t.goalId === g.id && t.stepId && t.status === 'open' && t.date >= addDays(today(), -1)), by = {};
+  const ts = S.tasks.filter(t => t.goalId === g.id && t.stepId && t.status === 'open' && t.date >= addDays(today(), -1) && findStep(g, t.stepId)), by = {};
   ts.forEach(t => { const k = t.spanId || t.id; (by[k] = by[k] || []).push(t); });
   const rows = Object.values(by).map(l => l.sort((a, b) => a.date.localeCompare(b.date))).sort((a, b) => a[0].date.localeCompare(b[0].date)); if (!rows.length) return '';
   return `<div class="sect">📅 Planned</div><div class="list">${rows.map(l => { const t = l[0], last = l[l.length - 1], st = findStep(g, t.stepId);
@@ -2171,7 +2171,7 @@ function stepForm(g, p, s) {
   formSheet({ title: s ? 'Step' : 'New step', values: s ? { ...s, target: s.target || stepTarget(s) || '' } : { status: 'todo' },
     fields: [{ k: 'title', label: 'Step' }, { k: 'status', label: 'Status', type: 'select', options: Object.entries(STN).map(([v, l]) => ({ v, l })) }, { k: 'target', label: 'Times to complete (for count steps like “15 sessions” — leave blank for a one-off)', type: 'number' }, { k: 'countAdj', label: 'Already done before you started counting', type: 'number' }, { k: 'why', label: 'Why this step', type: 'textarea' }, { k: 'source', label: 'Source', type: 'textarea', rows: 2 }, { k: 'note', label: 'Your notes', type: 'textarea' }],
     onSave: v => { if (!v.title.trim()) { toast('Name the step'); return false; } if (s) { const was = s.status; Object.assign(s, v); if (was !== v.status) setStepStatus(g, s, v.status); } else { const ns = { id: uid(), ...v }; if (v.status === 'done') ns.doneOn = today(); p.steps.push(ns); } },
-    onDelete: s ? () => { p.steps = p.steps.filter(x => x !== s); } : null,
+    onDelete: s ? () => { p.steps = p.steps.filter(x => x !== s); S.tasks.forEach(t => { if (t.stepId === s.id && t.status === 'open') { t.status = 'dropped'; t.droppedOn = today(); } }); } : null,
     extra: s ? `<div class="row-btns"><button class="btn" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">＋ Add to a day</button></div>` : '' });
 }
 function pillarsSheet() {
