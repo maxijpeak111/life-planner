@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.1';
+const VERSION = '4.2';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -314,9 +314,10 @@ function renderTabs() {
   const showFab = V.tab === 'today' || (V.tab === 'calendar' && V.cal.mode !== 'year');
   $('#fab').classList.toggle('hide', !showFab);
   nextBar(showFab);
+  setTimeout(checkAllDone, 600);
 }
 /* v3.8: "Next for your goals" bar above the tabs (Today + Calendar): the next step to place, focus goals first; › cycles goals */
-function nextRows() { const act = activeGoals(); return act.map(g => [g, upNextStep(g)]).filter(([, st]) => st).sort(([a], [b]) => (S.focus.includes(b.id) ? 1 : 0) - (S.focus.includes(a.id) ? 1 : 0) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
+function nextRows() { const act = activeGoals().filter(g => !isWaiting(g)); return act.map(g => [g, upNextStep(g)]).filter(([, st]) => st).sort(([a], [b]) => (S.focus.includes(b.id) ? 1 : 0) - (S.focus.includes(a.id) ? 1 : 0) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
 function nextBar(show) {
   let el = $('#nextbar'); if (!el) { el = document.createElement('div'); el.id = 'nextbar'; document.body.appendChild(el); }
   const rows = show ? nextRows() : [];
@@ -536,7 +537,7 @@ function renderPlan() {
     return `<button class="mrow wk ${d === t ? 'today' : ''}" data-act="calDay" data-v="${d}"><b class="wkd">${fmt(d, { weekday: 'short', day: 'numeric' })}</b><div class="tt"><div class="meta">${sh ? '💼 ' + esc(sh) : '<span class="muted">Day off / no shift</span>'}${pl.length ? ' · ◆ ' + esc(pl[0].title) : ''}</div></div><span class="small muted">${ts.length ? ts.filter(x => x.status === 'done').length + '/' + ts.length : ''}</span></button>`; }).join('')}</div>`;
   const rr = repeatRows(ws);
   h += `<div class="sect"><span class="grow">Repeating tasks this week</span><button data-act="recAdd">＋ New</button></div>${rr || '<div class="card empty small">Add things you do a few times a week, then place them on days here.</div>'}`;
-  const act = activeGoals(), foc = S.focus.map(goalById).filter(g => g && !g.archived && !g.achieved);
+  const act = activeGoals().filter(g => !isWaiting(g)), foc = S.focus.map(goalById).filter(g => g && !g.archived && !g.achieved);
   const rows = act.map(g => [g, upNextStep(g)]).filter(([, s]) => s).sort(([a], [b]) => (S.focus.includes(b.id) ? 1 : 0) - (S.focus.includes(a.id) ? 1 : 0) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999'));
   h += `<div class="sect"><span class="grow">Up next across your goals</span><button data-act="focusPick">★ Focus ${foc.length}/3</button></div>`;
   if (!rows.length) h += '<div class="card empty small">No unplaced steps. Every goal\'s next step is already on a day.</div>';
@@ -690,21 +691,41 @@ function goalPath() {
     h += `<div class="pp-lv"><span class="pp-lab">${HZN[hz]} term</span></div>`;
     lv.forEach(g => { const p = rollPct(g), ns = nextStep(g), d = goalDate(g), up = g.feeds.map(goalById).filter(x => x && !x.archived && !x.achieved);
       h += `<button class="pp-node hz-${hz}" data-act="openGoal" data-id="${g.id}"><span class="pp-dot"></span><div class="tt"><div class="title">${g.pillars.map(x => pillarById(x)?.icon || '').join('')} ${esc(g.title)}</div>
-<div class="meta">${d ? (g.deadline ? 'by ' : 'from ') + fmt(d, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date yet'}</div>
-<div class="bar"><i style="width:${p}%"></i></div><div class="meta">${p}%${ns ? ' · next: ' + esc(ns.title) : allSteps(g).length ? ' · all steps done' : ' · no steps yet'}</div>
+<div class="meta">${isWaiting(g) ? '⏳ Waiting · starts ' + whenTxt(g, 'start') + ' · ' : ''}${d ? (g.deadline ? 'by ' + whenTxt(g, 'deadline') : 'from ' + whenTxt(g, 'start')) : 'No date yet'}</div>
+<div class="bar"><i style="width:${p}%"></i></div><div class="meta">${p}%${ns ? ' · next: ' + esc(ns.title) : allSteps(g).length ? ' · all steps done' : ''}</div>${allSteps(g).length ? '' : '<div class="nostep">⚠ No steps yet — tap to add some</div>'}
 ${up.length ? `<div class="meta">↓ builds: ${up.map(x => esc(x.title.split(/ — |: /)[0])).join(', ')}</div>` : hz !== 'long' ? '<div class="meta warn">Not linked to a bigger goal yet</div>' : ''}</div></button>`; });
   });
   h += '</div>';
   if (!act.some(g => g.horizon === 'long')) h += `<button class="btn full" style="margin-top:14px" data-act="newGoal">＋ Your overall long-term goal</button>`;
   return h;
 }
+/* v4.2 flexible goal dates: "9 May 2028", "May 2028", "summer 2027", "2029" → ISO in start/deadline (for sorting) + startLabel/deadlineLabel when vague */
+const MONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function lastDay(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+function parseVague(txt, isEnd) {
+  const t = String(txt || '').trim(); if (!t) return { iso: '', label: '' };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return { iso: t, label: '' };
+  const lc = t.toLowerCase(), y = (lc.match(/\b(20\d\d)\b/) || [])[1]; if (!y) return null;
+  const Y = +y, z = n => String(n).padStart(2, '0');
+  let m = lc.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,})/) || lc.match(/\b([a-z]{3,})\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\d)/);
+  if (m) { const [dd, mn] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]], mi = MONS.indexOf(mn.slice(0, 3)); if (mi >= 0 && +dd >= 1 && +dd <= 31) return { iso: Y + '-' + z(mi + 1) + '-' + z(dd), label: '' }; }
+  m = lc.match(/\b(\d{1,2})[\/.](\d{1,2})[\/.](20\d\d)\b/); if (m) return { iso: m[3] + '-' + z(m[2]) + '-' + z(m[1]), label: '' };
+  const mi = MONS.findIndex(x => new RegExp('\\b' + x).test(lc)); if (mi >= 0) return { iso: Y + '-' + z(mi + 1) + '-' + z(isEnd ? lastDay(Y, mi + 1) : 1), label: t };
+  const se = { spring: [3, 5], summer: [6, 8], autumn: [9, 11], fall: [9, 11], winter: [12, 2] }, k = Object.keys(se).find(x => lc.includes(x));
+  if (k) { const [a, b] = se[k]; return isEnd ? { iso: (b < a ? Y + 1 : Y) + '-' + z(b) + '-' + z(lastDay(b < a ? Y + 1 : Y, b)), label: t } : { iso: Y + '-' + z(a) + '-01', label: t }; }
+  if (/\bearly\b/.test(lc)) return { iso: isEnd ? Y + '-04-30' : Y + '-01-01', label: t };
+  if (/\blate\b|\bend\b/.test(lc)) return { iso: isEnd ? Y + '-12-31' : Y + '-09-01', label: t };
+  return { iso: isEnd ? Y + '-12-31' : Y + '-01-01', label: t };
+}
+function whenTxt(g, which, opts = { day: 'numeric', month: 'short', year: 'numeric' }) { const iso = g[which], lb = g[which + 'Label']; return lb || (iso ? fmt(iso, opts) : ''); }
+function isWaiting(g) { return !!(g.copyOf && g.start && g.start > today()); }
 function goalDate(g) { return g.deadline || g.start || ''; }
 function areaGoals(pid) { return activeGoals().filter(g => pid === 'none' ? !g.pillars.some(p => pillarById(p)) : g.pillars.includes(pid)).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999') || a.title.localeCompare(b.title)); }
 function areaTiles() {
   const areas = S.pillars.map(p => [p.id, p.icon, p.name]); if (areaGoals('none').length) areas.push(['none', '•', 'No life area']);
   let h = `<p class="small muted" style="margin:10px 2px 0">Tap a life area to see its goals in order: short term first, building down to long term.</p><div class="tiles">`;
   areas.forEach(([id, ic, nm]) => { const gs = areaGoals(id), pct = gs.length ? Math.round(gs.reduce((a, g) => a + rollPct(g), 0) / gs.length) : 0, soon = gs.filter(g => g.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline))[0];
-    h += `<button class="card atile" data-act="goalP" data-v="${id}"><div class="aic">${ic}</div><div class="gt">${esc(nm)}</div><div class="meta">${gs.length} goal${gs.length === 1 ? '' : 's'}${gs.length ? ' · ' + pct + '%' : ''}</div>${gs.length ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}${soon ? `<div class="meta">Next due: ${esc(soon.title.split(/ — |: /)[0])} · ${fmt(soon.deadline, { month: 'short', year: 'numeric' })}</div>` : ''}</button>`; });
+    h += `<button class="card atile" data-act="goalP" data-v="${id}"><div class="aic">${ic}</div><div class="gt">${esc(nm)}</div><div class="meta">${gs.length} goal${gs.length === 1 ? '' : 's'}${gs.length ? ' · ' + pct + '%' : ''}</div>${gs.length ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}${soon ? `<div class="meta">Next due: ${esc(soon.title.split(/ — |: /)[0])} · ${whenTxt(soon, 'deadline', { month: 'short', year: 'numeric' })}</div>` : ''}${gs.filter(g => !allSteps(g).length).length ? `<div class="nostep">⚠ ${gs.filter(g => !allSteps(g).length).length} need steps</div>` : ''}</button>`; });
   h += `</div><div class="row-btns" style="margin-top:14px"><button class="btn" data-act="goalArchived">🏆 Achieved & archived</button><button class="btn" data-act="managePillars">⚙︎ Life areas</button></div>`;
   return h;
 }
@@ -721,8 +742,8 @@ function pillarPath(pid) {
     h += `<div class="pp-lv"><span class="pp-lab">${HZN[hz]} term</span></div>`;
     lv.forEach(g => { const p = rollPct(g), ns = nextStep(g), others = g.pillars.filter(x => x !== pid).map(pillarById).filter(Boolean), d = goalDate(g);
       h += `<button class="pp-node hz-${hz}" data-act="openGoal" data-id="${g.id}"><span class="pp-dot"></span><div class="tt"><div class="title">${esc(g.title)}</div>
-<div class="meta">${d ? (g.deadline ? 'by ' : 'from ') + fmt(d, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date yet'}${others.length ? ' · also on ' + others.map(o => o.icon).join(' ') : ''}</div>
-<div class="bar"><i style="width:${p}%"></i></div><div class="meta">${p}%${ns ? ' · next: ' + esc(ns.title) : allSteps(g).length ? ' · all steps done' : ' · no steps yet'}</div></div></button>`; });
+<div class="meta">${isWaiting(g) ? '⏳ Waiting · starts ' + whenTxt(g, 'start') + ' · ' : ''}${d ? (g.deadline ? 'by ' + whenTxt(g, 'deadline') : 'from ' + whenTxt(g, 'start')) : 'No date yet'}${others.length ? ' · also on ' + others.map(o => o.icon).join(' ') : ''}</div>
+<div class="bar"><i style="width:${p}%"></i></div><div class="meta">${p}%${ns ? ' · next: ' + esc(ns.title) : allSteps(g).length ? ' · all steps done' : ''}</div>${allSteps(g).length ? '' : '<div class="nostep">⚠ No steps yet — tap to add some</div>'}</div></button>`; });
   });
   return h + '</div>';
 }
@@ -748,7 +769,7 @@ function ladderStairs(g) {
   const bottomUp = set.slice().reverse(), here = bottomUp.find(x => !x.achieved && rollPct(x) < 100);
   const my = x => x ? fmt(x, { month: 'short', year: 'numeric' }) : '', n = set.length;
   const rows = set.map((x, i) => { const lvl = n - 1 - i, ind = Math.min(lvl, 5) * 12, cls = (x.id === top.id ? ' end' : '') + (here && x.id === here.id ? ' here' : '') + (x.id === g.id ? ' me' : '') + (x.achieved ? ' won' : '');
-    const when = x.start && x.deadline ? my(x.start) + '–' + my(x.deadline) : x.deadline ? 'by ' + my(x.deadline) : x.start ? 'from ' + my(x.start) : '';
+    const mo = { month: 'short', year: 'numeric' }, when = (isWaiting(x) ? '⏳ waiting · starts ' + whenTxt(x, 'start', mo) + (x.deadline ? ' · by ' + whenTxt(x, 'deadline', mo) : '') : x.start && x.deadline ? whenTxt(x, 'start', mo) + '–' + whenTxt(x, 'deadline', mo) : x.deadline ? 'by ' + whenTxt(x, 'deadline', mo) : x.start ? 'from ' + whenTxt(x, 'start', mo) : 'no date yet') + (allSteps(x).length ? '' : ' · ⚠ no steps');
     return `<button class="stair${cls}" style="margin-left:${ind}px" ${x.id === g.id ? '' : `data-act="openGoal" data-id="${x.id}"`}><span class="sn">${x.id === top.id ? '⛰ ' : here && x.id === here.id ? '📍 ' : x.achieved ? '🏆 ' : ''}${esc(x.title.split(/ — |: /)[0])}</span><span class="sm">${x.id === top.id ? 'End goal' : HZN[x.horizon]}${when ? ' · ' + when : ''} · ${rollPct(x)}%${x.id === g.id ? ' · this goal' : ''}</span><span class="sbar"><i style="width:${rollPct(x)}%"></i></span></button>`; }).join('');
   const ns = here && upNextStep(here), nt = ns && stepTask(ns.id), cm = ns && countMeta(ns);
   return `<div class="sect"><span class="grow">Ladder</span>${edit}</div><div class="stairs">${rows}</div>${ns ? `<button class="nextstep" data-act="stepInfo" data-g="${here.id}" data-s="${ns.id}"><span class="muted">Next step${here.id !== g.id ? ' · ' + esc(here.title.split(/ — |: /)[0]) : ''}:</span> ${esc(ns.title)}${cm ? ' · ' + esc(cm) : nt && nt.status === 'open' ? ' · 📅 ' + fmt(nt.date, { weekday: 'short', day: 'numeric' }) : ''}</button>` : ''}`;
@@ -759,11 +780,11 @@ function goalDetail(g) {
   let h = `<div class="page-top">${backBtn('goalBack', 'Goals')}<span style="flex:1"></span><button class="btn sm" data-act="editGoal" data-id="${g.id}">Edit</button></div><div class="wrap" style="padding-top:0">
 <div class="gp">${g.pillars.map(p => { const pl = pillarById(p); return pl ? pl.icon + ' ' + esc(pl.name) : ''; }).join(' · ')}</div>
 <h2 style="margin-top:4px">${esc(g.title)}</h2>${!g.achieved && !g.archived ? `<button class="chip ${S.focus.includes(g.id) ? 'on' : ''}" style="margin-top:8px" data-act="focusToggle" data-id="${g.id}">${S.focus.includes(g.id) ? '★ Focus goal' : '☆ Make a focus goal'}</button>` : ''}${!g.archived && g.horizon !== 'short' ? `<button class="chip ${g.isEnd ? 'on' : ''}" style="margin-top:8px;margin-left:6px" data-act="endToggle" data-id="${g.id}">${g.isEnd ? '⛰ End goal' : '⛰ Make it an end goal'}</button>` : ''}
-<div class="meta" style="margin-top:4px">${hz}${g.deadline ? ' · by ' + fmt(g.deadline, { day: 'numeric', month: 'long', year: 'numeric' }) : ''}${g.achieved ? ' · 🏆 Achieved ' + fmt(g.achieved) : ''}</div>
+${g.note ? `<div class="gnote">${esc(g.note)}</div>` : ''}<div class="meta" style="margin-top:4px">${g.isEnd ? 'End goal' : hz}${isWaiting(g) ? ' · ⏳ waiting, starts ' + whenTxt(g, 'start') : g.start ? ' · from ' + whenTxt(g, 'start') : ''}${g.deadline ? ' · by ' + whenTxt(g, 'deadline') : ' · no date yet'}${g.achieved ? ' · 🏆 Achieved ' + fmt(g.achieved) : ''}</div>
 ${(() => { const own = allSteps(g).length, fb = feeders(g); if (!own && !fb.length) return ''; const tot = rollPct(g);
   const parts = [own ? `own steps ${goalPct(g)}%` : '', fb.length ? `${fb.length} goal${fb.length > 1 ? 's' : ''} feeding it ${Math.round(fb.reduce((a, k) => a + rollPct(k), 0) / fb.length)}%` : ''].filter(Boolean);
   return `<div class="bar" style="margin-top:10px"><i style="width:${tot}%"></i></div><div class="small muted" style="margin-top:4px"><b>${tot}% of the way</b>${parts.length > 1 || fb.length ? ' · ' + parts.join(' + ') : ' of steps done'}</div>`; })()}
-${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${ladderStairs(g)}
+${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${!allSteps(g).length && !g.achieved ? `<div class="card warnc">⚠ This goal has no steps yet. Add them as one line each — you can add detail later.<button class="btn sm" style="margin-top:8px" data-act="qsOpen" data-g="${g.id}">＋ Add steps</button></div>` : ''}${ladderStairs(g)}
 ${fedBy.length ? `<div class="sect"><span class="grow">Goals building this · ${rollPct(g)}% overall</span><button data-act="linkDown" data-id="${g.id}">Edit</button></div><div class="list">${fedBy.map(k => `<button class="mrow" data-act="openGoal" data-id="${k.id}"><div class="tt"><div class="title">${k.achieved ? '🏆 ' : ''}${esc(k.title)}</div><div class="bar"><i style="width:${rollPct(k)}%"></i></div><div class="meta">${HZN[k.horizon]} term · ${rollPct(k)}%</div></div><span class="chev">›</span></button>`).join('')}</div>` : g.horizon !== 'short' ? `<button class="btn full" style="margin-top:12px" data-act="linkDown" data-id="${g.id}">＋ Link smaller goals that build this</button>` : ''}
 ${goalUpNext(g)}
 ${storyHtml(g)}
@@ -1089,7 +1110,7 @@ function goalPicker(d, gid) {
 }
 function relSim(a, b) { const x = sigWords(a), y = sigWords(b); let n = 0; x.forEach(w => { if (y.has(w)) n++; }); const u = new Set([...x, ...y]).size; return { n, j: u ? n / u : 0 }; }
 /* placing a step: confirm screen with "Also counts toward…" — Maxi browses life area → goal → step himself (no guessed suggestions) */
-let SC = null;
+let SC = null, CP = null;
 function stepConfirm(g, s, d, keep) {
   if (!keep || !SC || SC.s !== s.id) SC = { g: g.id, s: s.id, d, links: [] };
   SC.d = d;
@@ -1143,9 +1164,10 @@ const PICK_ACTS = {
   gpGoal: el => { const a = el.closest && el.closest('details.area'); if (a) V.gpArea = a.dataset.area; goalPicker(el.dataset.v || today(), el.dataset.g); },
   gpNewGoal: el => goalForm(null, { day: el.dataset.v || today() }),
   qsMile: el => { el.classList.toggle('on'); },
-  qsSave: el => { const g = goalById(el.dataset.g); if (!g) return; const d = el.dataset.v || '', lines = ($('#qs_text').value || '').split('\n').map(x => x.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean);
+  qsSave: el => { const g = goalById(el.dataset.g); if (!g) return; const d = el.dataset.v || '', lines = [];
+    ($('#qs_text').value || '').split('\n').forEach(x => { const r = x.trim(); if (!r) return; if (/^[-–—·]\s*/.test(r) && lines.length) { const l = lines[lines.length - 1]; l.note = [l.note, r.replace(/^[-–—·]\s*/, '')].filter(Boolean).join('\n'); return; } lines.push({ id: uid(), title: r.replace(/^[•*\d.)\s]+/, '').trim(), status: 'todo' }); });
     const ph = g.phases[0] || (g.phases[0] = { id: uid(), name: 'Phase A', steps: [] });
-    lines.forEach(t => ph.steps.push({ id: uid(), title: t, status: 'todo' }));
+    lines.forEach(t => ph.steps.push(t));
     let placed = 0; if ($('#qs_mile') && $('#qs_mile').classList.contains('on')) { const mp = { id: uid(), name: 'Milestones', steps: [] }; milestones(g).forEach(([t, dd]) => { const st = { id: uid(), title: t, status: 'todo' }; mp.steps.push(st); addTaskFromStep(g, st, dd); placed++; }); g.phases.push(mp); }
     save(); toast(`${lines.length + placed} step${lines.length + placed === 1 ? '' : 's'} added${placed ? ` · ${placed} check-ins on the calendar` : ''}`);
     if (d) goalPicker(d, g.id); else { closeSheet(); render(); } },
@@ -1667,8 +1689,17 @@ const ACT = {
   goalCopyTo: el => { const g = goalById(el.dataset.id), to = goalById(el.dataset.v); if (!g || !to) return; const c = JSON.parse(JSON.stringify(g));
     c.id = uid(); c.feeds = [to.id]; c.title = g.title.split(' — for ')[0] + ' — for ' + to.title.split(/ — |: /)[0]; c.copyOf = g.id; delete c.achieved; delete c.archived; delete c.isEnd;
     c.phases.forEach(p => { p.id = uid(); p.steps.forEach(st => { st.id = uid(); st.status = 'todo'; delete st.doneOn; delete st.countAdj; }); });
-    c.pillars = [...new Set([...(g.pillars || []), ...(to.pillars || [])])]; S.goals.push(normGoal(c)); save(); closeSheet(); V.goals.id = c.id; render(); toast('Copy made — it builds ' + to.title.split(/ — |: /)[0]); },
+    c.pillars = [...new Set([...(g.pillars || []), ...(to.pillars || [])])]; delete c.allDoneAsked; c.start = ''; c.startLabel = ''; c.deadline = ''; c.deadlineLabel = '';
+    openSheet(`<h3>When will this copy start?</h3><p class="small muted">It waits under “${esc(to.title.split(/ — |: /)[0])}” until then, so its steps don't crowd your Up next. Exact or rough: “Mar 2027”, “2028”.</p><label>Start<input id="cp_start" placeholder="e.g. Mar 2027"></label><label>Target (optional)<input id="cp_end" placeholder="e.g. summer 2027"></label><div class="row-btns"><button class="btn primary" data-act="goalCopySave">Make the copy</button></div>`); CP = c; },
+  goalCopySave: () => { const c = CP; if (!c) return; const st = parseVague($('#cp_start').value, false), en = parseVague($('#cp_end').value, true); if (st === null || en === null) { toast('Dates need a year — e.g. “Mar 2027”'); return; }
+    Object.assign(c, { start: st.iso, startLabel: st.label, deadline: en.iso, deadlineLabel: en.label }); S.goals.push(normGoal(c)); CP = null; save(); closeSheet(); V.goals.id = c.id; render(); toast(c.start && c.start > today() ? '⏳ Copy waiting — starts ' + whenTxt(c, 'start') : 'Copy made'); },
   climbNext: () => { const l = climbGoals(); if (!l.length) return; const i = (l.findIndex(x => x.id === climbId()) + 1) % l.length; try { localStorage.setItem('lifeplanner.ui.climb', l[i].id); } catch (e) { } render(); },
+  guideAdd: el => { const p = goalById(el.dataset.g); if (!p) return; goalForm(null, { guide: { h: el.dataset.v, parent: p.id, parentTitle: p.title.split(/ — |: /)[0], pillars: p.pillars.slice(), root: el.dataset.r } }); },
+  guideDone: el => { V.goals.id = el.dataset.r; V.tab = 'goals'; closeSheet(); render(); toast('Ladder saved — open each goal to add detail'); },
+  qsOpen: el => { const g = goalById(el.dataset.g); if (g) quickSteps(g, ''); },
+  nextLadderPlace: el => { const g = goalById(el.dataset.g), st = g && upNextStep(g); if (!st) { V.goals.id = g.id; V.tab = 'goals'; closeSheet(); render(); return; } ACT.stepToDay({ dataset: { g: g.id, s: st.id } }); },
+  allDoneYes: el => { const g = goalById(el.dataset.id); if (g) achieve(g); },
+  allDoneNo: () => { closeSheet(); render(); },
   nbNext: () => { V.nbIdx = (V.nbIdx || 0) + 1; nextBar(true); },
   itGoalStep: () => { const d = IT && IT.base.date || today(); IT = null; goalPicker(d); },
   itTemplate: () => { const d = IT && IT.base.date || today(); IT = null; ACT.applyTemplate({ dataset: { v: d } }); },
@@ -1843,7 +1874,16 @@ const ACT = {
 let CAP = 'idea';
 Object.assign(ACT, IT_ACTS, COACH_ACTS, PICK_ACTS, DAYS_ACTS);
 
-function achieve(g) { g.achieved = today(); save(); render(); toast('🏆 Goal achieved — added to Wins'); }
+function nextOnLadder(g) { const par = g.feeds.map(goalById).filter(x => x && !x.archived && !x.achieved)[0]; if (!par) return null;
+  const sib = feeders(par).filter(x => x.id !== g.id && !x.achieved && rollPct(x) < 100).sort((a, b) => (a.start || goalDate(a) || '9999').localeCompare(b.start || goalDate(b) || '9999'))[0];
+  return sib || par; }
+function achieve(g) { g.achieved = today(); save(); const nx = nextOnLadder(g);
+  if (!nx) { closeSheet(); render(); toast('🏆 Goal achieved — added to Wins'); return; }
+  const st = upNextStep(nx);
+  openSheet(`<div class="okbanner">🏆 “${esc(g.title)}” achieved — it's on your Wins wall</div><h3>Next on this ladder</h3><div class="card"><div class="small muted">${nx.isEnd ? 'End goal' : HZN[nx.horizon] + ' term'}${isWaiting(nx) ? ' · waiting, starts ' + whenTxt(nx, 'start') : ''}</div><div style="font-size:17px;font-weight:600;margin-top:2px">${esc(nx.title)}</div>${st ? `<div class="small muted" style="margin-top:6px">First step: ${esc(st.title)}</div>` : '<div class="small muted" style="margin-top:6px">No steps yet — open it to add some.</div>'}</div><p class="small muted">Keep the momentum on this ladder rather than jumping to something new.</p><div class="row-btns"><button class="btn" data-act="closeSheetRender">Later</button><button class="btn primary" data-act="nextLadderPlace" data-g="${nx.id}">${st ? 'Place its first step' : 'Open goal'}</button></div>`); }
+/* every step done but goal not marked achieved → ask once */
+function checkAllDone() { if ($('#sheet-root').classList.contains('open')) return; const g = activeGoals().find(x => allSteps(x).length && goalPct(x) === 100 && !x.allDoneAsked); if (!g) return; g.allDoneAsked = today(); save();
+  openSheet(`<div class="okbanner">✓ Every step of “${esc(g.title)}” is done</div><h3>Mark the goal achieved?</h3><p class="small muted">It goes on your Wins wall, and you'll see what's next on its ladder.</p><div class="row-btns"><button class="btn" data-act="allDoneNo">Not yet</button><button class="btn primary" data-act="allDoneYes" data-id="${g.id}">🏆 Achieved</button></div>`); }
 function slippedSheet() {
   const sl = slipped().sort((a, b) => a.date.localeCompare(b.date));
   if (!sl.length) { closeSheet(); render(); toast('All sorted'); return; }
@@ -1862,19 +1902,43 @@ function milestones(g) {
 }
 function quickSteps(g, d) {
   const hasDates = g.start || g.deadline;
-  openSheet(`<h3>Steps for “${esc(g.title)}”</h3><p class="small muted">One step per line. Small and specific is best — you can add more any time.</p><textarea id="qs_text" rows="6" placeholder="e.g.\nBook the first session\nBuy the kit\nTell a friend the date"></textarea>${hasDates ? `<div class="chips" style="margin-top:10px"><button class="chip on" id="qs_mile" data-act="qsMile">＋ Milestone check-ins on the calendar</button></div><p class="small muted" style="margin-top:6px">${milestones(g).map(([t, dd]) => esc(t.replace(' — ' + g.title, '')) + ' · ' + fmt(dd)).join('<br>') || 'No dates ahead in range.'}</p>` : ''}<div class="row-btns"><button class="btn" data-act="${d ? 'gpGoal' : 'closeSheetRender'}" data-g="${g.id}" data-v="${d}">Skip</button><button class="btn primary" data-act="qsSave" data-g="${g.id}" data-v="${d}">Add steps</button></div>`);
+  openSheet(`<h3>Steps for “${esc(g.title)}”</h3><p class="small muted">One step per line. Start a line with “-” to add a note to the step above. You can add detail any time.</p><textarea id="qs_text" rows="6" placeholder="e.g.\nBook the first session\nBuy the kit\nTell a friend the date"></textarea>${hasDates ? `<div class="chips" style="margin-top:10px"><button class="chip on" id="qs_mile" data-act="qsMile">＋ Milestone check-ins on the calendar</button></div><p class="small muted" style="margin-top:6px">${milestones(g).map(([t, dd]) => esc(t.replace(' — ' + g.title, '')) + ' · ' + fmt(dd)).join('<br>') || 'No dates ahead in range.'}</p>` : ''}<div class="row-btns"><button class="btn" data-act="${d ? 'gpGoal' : 'closeSheetRender'}" data-g="${g.id}" data-v="${d}">Skip</button><button class="btn primary" data-act="qsSave" data-g="${g.id}" data-v="${d}">Add steps</button></div>`);
 }
 function goalForm(g, opt = {}) {
+  /* v4.2: one-line goal, optional notes, flexible dates, life areas, optional "builds towards"; new goals take steps one per line ("- " line = note on the step above); optional walk-through for end/long goals */
   const others = S.goals.filter(x => !g || x.id !== g.id).filter(x => !x.archived && !x.achieved).sort((a, b) => HZO[b.horizon] - HZO[a.horizon]);
-  formSheet({ title: g ? 'Edit goal' : 'New goal', values: g || { horizon: V.goals.h === 'path' ? 'short' : V.goals.h, pillars: V.goals.p !== 'all' ? [V.goals.p] : [], feeds: [] },
-    fields: [{ k: 'title', label: 'Goal' }, { k: 'horizon', label: 'Timeframe', type: 'select', options: [{ v: 'short', l: 'Short term' }, { v: 'mid', l: 'Mid term' }, { v: 'long', l: 'Long term' }] },
-      { k: 'pillars', label: 'Pillars (pick all it affects)', type: 'multi', options: S.pillars.map(p => ({ v: p.id, l: p.icon + ' ' + p.name })) },
-      { k: 'start', label: 'Start / day one (optional)', type: 'date' },
-      { k: 'deadline', label: 'Target date (optional)', type: 'date' },
-      { k: 'feeds', label: 'Feeds into (the bigger goals this builds toward)', type: 'multi', options: others.map(x => ({ v: x.id, l: HZN[x.horizon] + ' · ' + x.title })) },
-      { k: 'why', label: 'Why this matters', type: 'textarea' }, { k: 'research', label: 'Research summary', type: 'textarea', rows: 4 }, { k: 'sources', label: 'Sources', type: 'textarea' }],
-    onSave: v => { if (!v.title.trim()) { toast('Name the goal'); return false; } if (g) Object.assign(g, v); else { const ng = normGoal({ ...v, id: uid(), created: today(), phases: [{ id: uid(), name: 'Phase A', steps: [] }] }); S.goals.push(ng); V.goals.h = ng.horizon; if (!opt.day) V.goals.id = ng.id; save(); setTimeout(() => quickSteps(ng, opt.day || ''), 0); } },
+  const gd = opt.guide, base = g ? { ...g, horizon: g.isEnd ? 'end' : g.horizon, startTxt: g.startLabel || g.start || '', endTxt: g.deadlineLabel || g.deadline || '' } : { horizon: gd ? gd.h : (V.goals.h && V.goals.h !== 'path' ? V.goals.h : 'short'), pillars: gd ? gd.pillars : (V.goals.p && V.goals.p !== 'all' && V.goals.p !== 'none' ? [V.goals.p] : []), feeds: gd ? [gd.parent] : [], guide: !!gd };
+  const fields = [{ k: 'title', label: 'Goal', ph: gd ? 'e.g. Get fight-ready and approved by the gym' : 'e.g. Have an amateur MMA fight' }, { k: 'note', label: 'Notes (optional)', type: 'textarea', rows: 2 },
+    { k: 'horizon', label: 'Timeframe', type: 'select', options: [{ v: 'short', l: 'Short term (up to about a year)' }, { v: 'mid', l: 'Mid term (1–3 years)' }, { v: 'long', l: 'Long term' }, { v: 'end', l: '⛰ End goal (top of its own ladder)' }] },
+    { k: 'startTxt', label: 'Start (optional) — exact or rough', ph: 'e.g. Jan 2027' },
+    { k: 'endTxt', label: 'Target (optional) — “9 May 2028”, “2029”', ph: 'e.g. 2029' },
+    { k: 'pillars', label: 'Life areas (pick all it affects)', type: 'multi', options: S.pillars.map(p => ({ v: p.id, l: p.icon + ' ' + p.name })) },
+    { k: 'feeds', label: 'Builds towards (optional)', type: 'multi', options: others.map(x => ({ v: x.id, l: (x.isEnd ? '⛰ ' : HZN[x.horizon] + ' · ') + x.title.split(/ — |: /)[0] })) }];
+  if (!g) fields.push({ k: 'stepsTxt', label: 'Steps (optional) — one per line, a “-” line adds a note', type: 'textarea', rows: 6, ph: 'Train MMA 3x a week\n- mornings before shift\nComplete 40 sessions\nAsk coach for a review' });
+  if (!g) fields.push({ k: 'guide', label: 'Walk me through its smaller goals', type: 'check' });
+  if (g) fields.push({ k: 'why', label: 'Why this matters', type: 'textarea' }, { k: 'research', label: 'Research summary', type: 'textarea', rows: 4 }, { k: 'sources', label: 'Sources', type: 'textarea' });
+  const ttl = g ? 'Edit goal' : gd ? `${gd.h === 'mid' ? 'Mid' : 'Short'} goal that builds “${gd.parentTitle}”` : 'New goal';
+  formSheet({ title: ttl, values: base, fields,
+    extra: gd ? `<p class="small muted">Walk-through: add as many as you like — after saving you can add another, go a level smaller, or finish.</p>` : '',
+    onSave: v => { if (!v.title.trim()) { toast('Name the goal'); return false; }
+      const st = parseVague(v.startTxt, false), en = parseVague(v.endTxt, true); if (st === null || en === null) { toast('Dates need a year — e.g. “May 2028” or “2029”'); return false; }
+      const out = { title: v.title.trim(), note: (v.note || '').trim(), horizon: v.horizon === 'end' ? 'long' : v.horizon, isEnd: v.horizon === 'end', start: st.iso, startLabel: st.label, deadline: en.iso, deadlineLabel: en.label, pillars: v.pillars || [], feeds: v.feeds || [] };
+      if (g) { ['why', 'research', 'sources'].forEach(k => out[k] = v[k]); Object.assign(g, out); return; }
+      const steps = []; (v.stepsTxt || '').split('\n').forEach(line => { const raw = line.trim(); if (!raw) return; if (/^[-–—·]\s*/.test(raw) && steps.length) { const n = raw.replace(/^[-–—·]\s*/, ''); steps[steps.length - 1].note = [steps[steps.length - 1].note, n].filter(Boolean).join('\n'); return; } steps.push({ id: uid(), title: raw.replace(/^[•*\d.)\s]+/, '').trim(), status: 'todo' }); });
+      const ng = normGoal({ ...out, id: uid(), created: today(), phases: [{ id: uid(), name: 'Phase A', steps }] }); S.goals.push(ng); V.goals.h = ng.horizon; save();
+      if (v.guide || gd) { const nh = ng.horizon === 'long' ? 'mid' : ng.horizon === 'mid' ? 'short' : null, root = gd ? gd : null;
+        setTimeout(() => guideNext(ng, root), 0); return; }
+      if (opt.day) { setTimeout(() => goalPicker(opt.day, ng.id), 0); return; }
+      V.goals.id = ng.id; setTimeout(() => { closeSheet(); render(); toast(steps.length ? `Goal added with ${steps.length} step${steps.length > 1 ? 's' : ''}` : 'Goal added — add its steps when you’re ready'); }, 0); },
     onDelete: g ? () => { S.goals = S.goals.filter(x => x !== g); S.goals.forEach(x => x.feeds = x.feeds.filter(f => f !== g.id)); S.tasks.forEach(t => { if (t.goalId === g.id) { t.goalId = ''; t.stepId = ''; } }); V.goals.id = null; } : null });
+}
+function guideNext(ng, gd) {
+  const parent = gd ? goalById(gd.parent) : ng, smaller = h => h === 'long' ? 'mid' : h === 'mid' ? 'short' : null;
+  const opts = [];
+  if (gd && parent) opts.push([`＋ Another ${gd.h} goal for “${parent.title.split(/ — |: /)[0]}”`, parent.id, gd.h]);
+  const sm = smaller(ng.horizon); if (sm) opts.push([`＋ A ${sm} goal that builds “${ng.title.split(/ — |: /)[0]}”`, ng.id, sm]);
+  if (!opts.length) { V.goals.id = (gd && gd.root) || ng.id; closeSheet(); render(); toast('Ladder built — open each goal to add detail'); return; }
+  openSheet(`<div class="okbanner">✓ Added “${esc(ng.title)}”</div><h3>What next?</h3><div class="list">${opts.map(([l, pid, h]) => `<button class="mrow" data-act="guideAdd" data-g="${pid}" data-v="${h}" data-r="${(gd && gd.root) || ng.id}"><div class="tt"><div class="title">${esc(l)}</div></div><span class="chev">›</span></button>`).join('')}</div><div class="row-btns"><button class="btn" data-act="guideDone" data-r="${(gd && gd.root) || ng.id}">Finish</button></div>`);
 }
 function stepForm(g, p, s) {
   formSheet({ title: s ? 'Step' : 'New step', values: s ? { ...s, target: s.target || stepTarget(s) || '' } : { status: 'todo' },

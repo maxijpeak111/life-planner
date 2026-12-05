@@ -522,3 +522,8 @@ html.dark .mt-b{fill:#2E4257}html.dark .mt-f{fill:#3D5670}html.dark .mt-s{fill:#
 .stair.me{box-shadow:0 0 0 2px var(--accent) inset}
 .stair.won .sn{color:var(--muted)}
 .nextstep{display:block;width:100%;text-align:left;margin-top:8px;font-size:13px;background:var(--card2);border-radius:10px;padding:9px 12px;color:var(--text)}
+/* v4.2 */
+.nostep{margin-top:4px;font-size:12px;color:#9A4A12;background:color-mix(in srgb,#EF9F27 16%,transparent);border-radius:8px;padding:3px 8px;display:inline-block}
+html.dark .nostep{color:#F5C27A}
+.warnc{margin-top:12px;background:color-mix(in srgb,#EF9F27 12%,var(--card));border-color:color-mix(in srgb,#EF9F27 45%,var(--line));font-size:14px;display:flex;flex-direction:column;align-items:flex-start}
+.gnote{margin-top:6px;font-size:14px;color:var(--muted);white-space:pre-wrap}
