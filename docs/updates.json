@@ -3740,6 +3740,521 @@
      }
     ]
    }
+  },
+  {
+   "id": "2026-12-05-spanish-v2",
+   "auto": true,
+   "title": "Spanish rebuilt: Ibiza finish line",
+   "description": "Spanish fluency end goal, B1 test goal, Ibiza conversations goal with 4 smaller goals (immersion, Hugo restart, hotel guests, a song), 3× a week sessions, weekly Claude conversation, monthly recording on the 1st.",
+   "data": {
+    "goals": [
+     {
+      "id": "g-spanish-fluent",
+      "title": "Spanish fluency: B2, officially tested",
+      "horizon": "long",
+      "isEnd": true,
+      "pillars": [
+       "spanish"
+      ],
+      "deadline": "2029-12-31",
+      "deadlineLabel": "2028–29",
+      "feeds": [],
+      "why": "Real fluency: chatting with native speakers with ease, at work, while travelling and with Spanish-speaking clients.",
+      "research": "B2 on the CEFR scale = interacting with a degree of fluency and spontaneity that makes regular interaction with native speakers quite possible. The US Foreign Service Institute puts high-level proficiency (B2/C1) at roughly 600–750 hours — about two years at an hour a day.",
+      "sources": "Council of Europe CEFR self-assessment grid; FSI language difficulty estimates (Category I: 600–750 hours).",
+      "phases": [
+       {
+        "id": "g-spf-p1",
+        "name": "2028 — B1 to B2",
+        "steps": [
+         {
+          "id": "g-spf-1",
+          "title": "Level check every 3 months in 2028"
+         },
+         {
+          "id": "g-spf-2",
+          "title": "Keep the monthly recording going"
+         },
+         {
+          "id": "g-spf-3",
+          "title": "Book an official B2 test (e.g. DELE B2)"
+         },
+         {
+          "id": "g-spf-4",
+          "title": "🏁 B2 passed"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-spanish-b1",
+      "title": "B1 confirmed by test",
+      "horizon": "mid",
+      "pillars": [
+       "spanish"
+      ],
+      "start": "2027-07-01",
+      "startLabel": "July 2027",
+      "deadline": "2027-12-31",
+      "deadlineLabel": "end of 2027",
+      "feeds": [
+       "g-spanish-fluent"
+      ],
+      "why": "Turn the Ibiza conversations into a level you can prove.",
+      "phases": [
+       {
+        "id": "g-spb1-p1",
+        "name": "After Ibiza (Jul–Dec 2027)",
+        "steps": [
+         {
+          "id": "g-spb1-1",
+          "title": "Future + past tenses, giving opinions"
+         },
+         {
+          "id": "g-spb1-2",
+          "title": "2 B1 graded readers"
+         },
+         {
+          "id": "g-spb1-3",
+          "title": "Podcasts at normal speed"
+         },
+         {
+          "id": "g-spb1-4",
+          "title": "Book a B1 test (decide in August)"
+         },
+         {
+          "id": "g-spb1-5",
+          "title": "🏁 B1 test passed"
+         },
+         {
+          "id": "g-spb1-6",
+          "title": "2028 plan"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-spanish",
+      "title": "🏝 Spanish conversations by Ibiza",
+      "horizon": "mid",
+      "isEnd": false,
+      "pillars": [
+       "spanish"
+      ],
+      "start": "2026-12-01",
+      "deadline": "2027-06-30",
+      "deadlineLabel": "June 2027",
+      "feeds": [
+       "g-spanish-b1"
+      ],
+      "why": "Ibiza in June is the finish line: understandable conversations on many topics — your topics — without freezing or switching to English.",
+      "research": "This is B1 on the CEFR scale: entering unprepared into conversation on familiar topics (family, hobbies, work, travel, current events). B1 self-assessment checklists say ticking about 80% of the points means you have probably reached the level.",
+      "sources": "Council of Europe CEFR self-assessment grid; TU Graz B1 self-assessment checklist.",
+      "phases": [
+       {
+        "id": "g-spanish-r3p1",
+        "name": "Level checks",
+        "steps": [
+         {
+          "id": "g-spanish-r3-1-1",
+          "title": "Level check with Claude now (Dec)"
+         },
+         {
+          "id": "g-sp-lc2",
+          "title": "Level check: end of March"
+         },
+         {
+          "id": "g-sp-lc3",
+          "title": "Level check: end of May — B1 checklist before Ibiza"
+         }
+        ]
+       },
+       {
+        "id": "g-sp-wk",
+        "name": "Every week",
+        "steps": [
+         {
+          "id": "g-spanish-r3-2-4",
+          "title": "Message Brian in Spanish weekly"
+         },
+         {
+          "id": "g-sp-rec",
+          "title": "Monthly recording on the 1st — talk for 2 minutes, then listen back",
+          "target": 6
+         }
+        ]
+       },
+       {
+        "id": "g-spanish-r3p3",
+        "name": "Ibiza (June)",
+        "steps": [
+         {
+          "id": "g-spanish-r3-3-2",
+          "title": "Ibiza situations, one a week from May: bar, directions, gym, small talk"
+         },
+         {
+          "id": "g-spanish-r3-3-6",
+          "title": "Ibiza: one real conversation in Spanish a day"
+         },
+         {
+          "id": "g-spanish-r3-3-7",
+          "title": "Ibiza review"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-sp-immerse",
+      "title": "Daily Spanish immersion",
+      "horizon": "short",
+      "pillars": [
+       "spanish"
+      ],
+      "start": "2027-01-01",
+      "startLabel": "1 Jan",
+      "deadline": "2027-06-30",
+      "deadlineLabel": "June 2027",
+      "feeds": [
+       "g-spanish"
+      ],
+      "why": "Hearing and reading Spanish most days is what makes the study sessions stick.",
+      "phases": [
+       {
+        "id": "g-spi-p1",
+        "name": "Set it up (Jan)",
+        "steps": [
+         {
+          "id": "g-spi-1",
+          "title": "Phone and apps switched to Spanish"
+         },
+         {
+          "id": "g-spi-2",
+          "title": "2 Spain podcasts for walks and the gym"
+         },
+         {
+          "id": "g-spi-3",
+          "title": "Start an hours log"
+         },
+         {
+          "id": "g-spi-4",
+          "title": "Your own word bank in your Spanish app: training, hotel, PT, travel, Manchester"
+         },
+         {
+          "id": "g-spi-5",
+          "title": "Your topic list: training, the hotel, your PT plans, travel, family, Manchester"
+         }
+        ]
+       },
+       {
+        "id": "g-spi-p2",
+        "name": "Keep it going (Jan–Jun)",
+        "steps": [
+         {
+          "id": "g-spi-6",
+          "title": "Spanish listening or reading on 150 days",
+          "target": 150
+         },
+         {
+          "id": "g-spi-7",
+          "title": "Practise one of your topics each week"
+         },
+         {
+          "id": "g-spi-8",
+          "title": "A Spain show weekly with Spanish subtitles"
+         },
+         {
+          "id": "g-spi-9",
+          "title": "First graded reader, Spain Spanish"
+         },
+         {
+          "id": "g-spi-10",
+          "title": "🏁 50 hours logged"
+         },
+         {
+          "id": "g-spi-11",
+          "title": "🏁 150 hours logged"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-sp-hugo",
+      "title": "Hugo book: Weeks 1–12 (restart)",
+      "horizon": "short",
+      "pillars": [
+       "spanish"
+      ],
+      "start": "2027-01-01",
+      "startLabel": "Jan 2027",
+      "deadline": "2027-03-31",
+      "deadlineLabel": "end of March",
+      "feeds": [
+       "g-spanish"
+      ],
+      "why": "Your grammar backbone — 12 weekly chapters, about one a week across your 3 sessions.",
+      "sources": "DK Hugo Spanish in 3 Months: 12 weekly chapters.",
+      "phases": [
+       {
+        "id": "g-sph-p1",
+        "name": "Weeks 1–6",
+        "steps": [
+         {
+          "id": "g-sph-1",
+          "title": "Hugo Week 1"
+         },
+         {
+          "id": "g-sph-2",
+          "title": "Hugo Week 2"
+         },
+         {
+          "id": "g-sph-3",
+          "title": "Hugo Week 3"
+         },
+         {
+          "id": "g-sph-4",
+          "title": "Hugo Week 4"
+         },
+         {
+          "id": "g-sph-v",
+          "title": "Core verbs, present tense: ser, estar, tener, ir, hacer, querer"
+         },
+         {
+          "id": "g-sph-5",
+          "title": "Hugo Week 5"
+         },
+         {
+          "id": "g-sph-6",
+          "title": "Hugo Week 6"
+         }
+        ]
+       },
+       {
+        "id": "g-sph-p2",
+        "name": "Weeks 7–12",
+        "steps": [
+         {
+          "id": "g-sph-7",
+          "title": "Hugo Week 7"
+         },
+         {
+          "id": "g-sph-8",
+          "title": "Hugo Week 8"
+         },
+         {
+          "id": "g-sph-9",
+          "title": "Hugo Week 9"
+         },
+         {
+          "id": "g-sph-10",
+          "title": "Hugo Week 10"
+         },
+         {
+          "id": "g-sph-11",
+          "title": "Hugo Week 11"
+         },
+         {
+          "id": "g-sph-12",
+          "title": "Hugo Week 12"
+         },
+         {
+          "id": "g-sph-pt",
+          "title": "Past tense"
+         },
+         {
+          "id": "g-sph-done",
+          "title": "🏁 Hugo book finished"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-sp-hotel",
+      "title": "Confident with Spanish guests at the hotel",
+      "horizon": "short",
+      "pillars": [
+       "spanish"
+      ],
+      "start": "2027-02-01",
+      "startLabel": "Feb 2027",
+      "deadline": "2027-05-31",
+      "deadlineLabel": "May 2027",
+      "feeds": [
+       "g-spanish"
+      ],
+      "why": "Real conversations at work turn the book into speaking.",
+      "phases": [
+       {
+        "id": "g-spo-p1",
+        "name": "Get ready (Feb)",
+        "steps": [
+         {
+          "id": "g-spo-1",
+          "title": "Your own hotel + bar phrases: welcome, recommendations, the menu"
+         },
+         {
+          "id": "g-spo-2",
+          "title": "2-min \"about me\" script"
+         }
+        ]
+       },
+       {
+        "id": "g-spo-p2",
+        "name": "Talk (Feb–May)",
+        "steps": [
+         {
+          "id": "g-spo-3",
+          "title": "One Spanish line with Spanish guests every shift"
+         },
+         {
+          "id": "g-spo-4",
+          "title": "10 real conversations with guests",
+          "target": 10
+         },
+         {
+          "id": "g-spo-5",
+          "title": "One longer chat about something beyond work"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "g-sp-song",
+      "title": "A Spanish song understood without lyrics",
+      "horizon": "short",
+      "pillars": [
+       "spanish"
+      ],
+      "start": "2027-05-01",
+      "startLabel": "May 2027",
+      "deadline": "2027-06-30",
+      "deadlineLabel": "June 2027",
+      "feeds": [
+       "g-spanish"
+      ],
+      "why": "Songs are fast and slangy — understanding one is a real listening test before Ibiza.",
+      "phases": [
+       {
+        "id": "g-sps-p1",
+        "name": "Songs",
+        "steps": [
+         {
+          "id": "g-sps-1",
+          "title": "Pick 3 Spanish songs you love"
+         },
+         {
+          "id": "g-sps-2",
+          "title": "Song 1: study with lyrics, then without"
+         },
+         {
+          "id": "g-sps-3",
+          "title": "Song 2: study with lyrics, then without"
+         },
+         {
+          "id": "g-sps-4",
+          "title": "Song 3: study with lyrics, then without"
+         },
+         {
+          "id": "g-sps-5",
+          "title": "🏁 Understand a song start to finish without lyrics"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "recurring": [
+     {
+      "id": "r-sp-session",
+      "title": "Spanish session",
+      "tag": "S",
+      "slot": "any",
+      "length": 45,
+      "mode": "week",
+      "perWeek": 3,
+      "days": [],
+      "start": "2026-12-07"
+     },
+     {
+      "id": "r-sp-claude",
+      "title": "Spanish conversation with Claude",
+      "tag": "S",
+      "slot": "any",
+      "length": 20,
+      "mode": "week",
+      "perWeek": 1,
+      "days": [],
+      "start": "2026-12-07"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "t-sp-rec-1",
+      "title": "Monthly Spanish recording — talk for 2 min, listen back",
+      "date": "2027-01-01",
+      "tag": "S",
+      "slot": "any",
+      "length": 15,
+      "goalId": "g-spanish",
+      "stepId": "g-sp-rec"
+     },
+     {
+      "id": "t-sp-rec-2",
+      "title": "Monthly Spanish recording — talk for 2 min, listen back",
+      "date": "2027-02-01",
+      "tag": "S",
+      "slot": "any",
+      "length": 15,
+      "goalId": "g-spanish",
+      "stepId": "g-sp-rec"
+     },
+     {
+      "id": "t-sp-rec-3",
+      "title": "Monthly Spanish recording — talk for 2 min, listen back",
+      "date": "2027-03-01",
+      "tag": "S",
+      "slot": "any",
+      "length": 15,
+      "goalId": "g-spanish",
+      "stepId": "g-sp-rec"
+     },
+     {
+      "id": "t-sp-rec-4",
+      "title": "Monthly Spanish recording — talk for 2 min, listen back",
+      "date": "2027-04-01",
+      "tag": "S",
+      "slot": "any",
+      "length": 15,
+      "goalId": "g-spanish",
+      "stepId": "g-sp-rec"
+     },
+     {
+      "id": "t-sp-rec-5",
+      "title": "Monthly Spanish recording — talk for 2 min, listen back",
+      "date": "2027-05-01",
+      "tag": "S",
+      "slot": "any",
+      "length": 15,
+      "goalId": "g-spanish",
+      "stepId": "g-sp-rec"
+     },
+     {
+      "id": "t-sp-rec-6",
+      "title": "Monthly Spanish recording — talk for 2 min, listen back",
+      "date": "2027-06-01",
+      "tag": "S",
+      "slot": "any",
+      "length": 15,
+      "goalId": "g-spanish",
+      "stepId": "g-sp-rec"
+     }
+    ]
+   }
   }
  ]
 }
