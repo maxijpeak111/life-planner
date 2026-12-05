@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '5.3';
+const VERSION = '5.4';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -1056,7 +1056,7 @@ function settingsPage() {
 <div class="row-btns"><button class="btn primary" data-act="exportBackup">Export backup</button><button class="btn" data-act="importBackup">Restore from file</button></div>
 ${snap ? `<button class="btn sm" style="margin-top:10px" data-act="restoreSnap">Undo today: go back to the start-of-day copy (${fmt(snap.date)})</button>` : ''}</div>`;
   h += `<div class="sect">Bring data across</div><div class="card"><div class="small">Copy goal areas, shifts, events, quotes, principles and journal entries from your PT app, so you don't have to type them again.</div><div class="row-btns"><button class="btn primary" data-act="ptImport">Import from PT app</button></div>${S.lastPtImport ? `<div class="small muted" style="margin-top:6px">Last import ${fmt(S.lastPtImport)}</div>` : ''}</div>`;
-  h += `<div class="sect">Add things from Claude</div><div class="card"><div class="small">Claude can send goals, steps and plans. They show up on Today as "updates from Claude". You can also paste them here.</div><div class="row-btns"><button class="btn primary" data-act="claudeFile">Open a file from Claude</button><button class="btn" data-act="pasteImport">Paste from Claude</button><button class="btn" data-act="checkUpdatesNow">Check for updates</button></div></div>`;
+  h += `<div class="sect">Add things from Claude</div><div class="card"><div class="small">Claude can send goals, steps and plans. They show up on Today as "updates from Claude". You can also paste them here.</div><div class="row-btns"><button class="btn primary" data-act="claudeFile">Open a file from Claude</button><button class="btn" data-act="pasteImport">Paste from Claude</button><button class="btn" data-act="checkUpdatesNow">Check for updates</button></div><div class="row-btns"><button class="btn full" data-act="shareClaude">📋 Share my plan with Claude</button></div><div class="small muted" style="margin-top:6px">Copies what's in your app so Claude can check what's already there before adding anything.</div></div>`;
   h += `<div class="sect">Pillars</div><button class="btn full" data-act="managePillars">Manage pillars</button>`;
   return h + '</div>';
 }
@@ -1234,6 +1234,37 @@ function goalPicker(d, gid) {
   const cp = curPhase(g);
   openSheet(`<button class="back" data-act="fromGoals" data-v="${d}">‹ All goals</button><h3 style="margin-top:8px">${esc(g.title)}</h3><p class="small muted">Tap a step to add it to ${dl}.</p>${g.phases.map(p => { const open = p.steps.filter(s => s.status !== 'done'); if (!open.length) return ''; return `<details class="grp" ${p === cp ? 'open' : ''}><summary>${esc(p.name)}${p === cp ? ' <span class="muted">· now</span>' : ''} <span class="muted">(${open.length})</span></summary><div class="list">${open.map(s => `<button class="mrow" data-act="fgPick" data-g="${g.id}" data-s="${s.id}" data-v="${d}"><div class="tt"><div class="title">${esc(s.title)}</div><div class="meta">${(() => { const pt = S.tasks.find(t => t.stepId === s.id && t.status === 'open'); if (stepTarget(s)) return esc(countMeta(s)); return pt ? '📅 Planned ' + fmt(pt.date) : s === nextUnplaced(g) ? '<b style="color:var(--accent-ink)">Next to place</b>' : STN[s.status]; })()}${stepDur(s) ? ' · ' + esc(stepDur(s)) : ''}</div></div><span class="chev">＋</span></button>`).join('')}</div></details>`; }).join('')}`);
 }
+/* v5.4 "same thing, different words": stems + synonyms so "film session with Max", "session filmed at Y Club", "film assignment video" match */
+const SYN = [[/^(film|filmed|filming|record|recorded|recording|video|videos)$/, 'film'], [/^(session|sessions|assignment|assessment|assessments)$/, 'session'], [/^(practise|practice|rehearse|rehearsal)$/, 'practice']];
+const MSTOP = new Set(['with', 'the', 'and', 'for', 'my', 'at', 'to', 'a', 'an', 'of', 'on', 'in', 'do', 'complete', 'completed', 'finish', 'finished', 'get', 'done', 'my', 'your', 'some', 'up', 'then', 'one', 'final', 'level', 'step', 'club', 'gym']);
+function meaning(t) { const out = new Set(); ((t || '').toLowerCase().replace(/🏁/g, '').match(/[a-z0-9£]+/g) || []).forEach(w => { if (MSTOP.has(w) || w.length < 3 && !/^\d+$/.test(w)) return; const syn = SYN.find(([re]) => re.test(w)); if (syn) { out.add(syn[1]); return; } out.add(w.replace(/(ings?|ed|es|s)$/, '') || w); }); return out; }
+function sameScore(a, b) { const x = meaning(a), y = meaning(b); if (x.size < 2 || y.size < 2) return 0; let n = 0; x.forEach(w => { if (y.has(w)) n++; }); const u = new Set([...x, ...y]).size; return n >= 2 && n / u >= 0.34 ? n / u : 0; }
+function sameThingAs(a, b) { return sameScore(a, b) > 0; }
+/* link existing tasks/plans to goal steps that match, instead of keeping two copies */
+function linkExistingTasks() {
+  const linked = [], from = addDays(today(), -30);
+  const pairs = [];
+  activeGoals().forEach(g => allSteps(g).forEach(st => { if (st.status === 'done' || stepTarget(st)) return; if (S.tasks.some(t => t.stepId === st.id && t.status !== 'dropped')) return;
+    S.tasks.forEach(x => { if (x.stepId || x.status === 'dropped' || !x.date || x.date < from || (x.unlinked || []).includes(st.id)) return; const sc = sameScore(x.title, st.title); if (sc) pairs.push({ sc, g, st, t: x }); }); }));
+  pairs.sort((a, b) => b.sc - a.sc);
+  const usedT = new Set(), usedS = new Set();
+  pairs.forEach(({ g, st, t }) => { if (usedT.has(t.id) || usedS.has(st.id)) return; usedT.add(t.id); usedS.add(st.id);
+    t.goalId = g.id; t.stepId = st.id; if (t.status === 'done') { st.status = 'done'; st.doneOn = st.doneOn || t.date; } else if (st.status === 'todo') st.status = 'doing'; linked.push({ t: t.id, g: g.id, s: st.id, title: t.title, step: st.title, goal: g.title, date: t.date }); });
+  if (linked.length) { S.linkLog = (S.linkLog || []).concat(linked.map(x => ({ ...x, on: today() }))); save(); }
+  return linked;
+}
+function claudeSummary() {
+  const t = today(), end = addDays(t, 56), L = ['LIFE PLANNER SNAPSHOT ' + t, '', 'GOALS (main first; id in brackets):'];
+  const act = activeGoals(), mains = ordered(act.filter(isMain)), rest = act.filter(g => !mains.includes(g));
+  [...mains, ...rest].forEach(g => { L.push(`- ${g.title} [${g.id}] · ${g.isEnd ? 'end' : g.horizon} · ${rollPct(g)}%${g.deadline ? ' · by ' + whenTxt(g, 'deadline') : ''}${g.feeds.length ? ' · builds ' + g.feeds.map(f => (goalById(f) || {}).title || f).map(x => x.split(/ — |: /)[0]).join(', ') : ''}${g.prio === 'high' ? ' · PRIORITY' : ''}`);
+    allSteps(g).forEach(st => { const tk = S.tasks.filter(x => x.stepId === st.id && x.status !== 'dropped').map(x => x.date).sort(); L.push(`    ${st.status === 'done' ? '[x]' : st.status === 'doing' ? '[~]' : '[ ]'} ${st.title} [${st.id}]${stepTarget(st) ? ' ' + countMeta(st) : ''}${tk.length ? ' · on ' + tk.slice(0, 4).join(', ') + (tk.length > 4 ? ' +' + (tk.length - 4) : '') : ''}`); }); });
+  L.push('', 'NEXT 8 WEEKS (tasks, plans, shifts):');
+  for (let d = t; d <= end; d = addDays(d, 1)) { const ts = S.tasks.filter(x => x.date === d && x.status !== 'dropped'), sh = S.shifts[d]; if (!ts.length && !(sh && sh.start)) continue;
+    L.push(`${d} ${DOW[dow(d)]}${sh && sh.start ? ' · shift ' + sh.start + '–' + (sh.end || '') : ''}`); ts.forEach(x => L.push(`    ${x.status === 'done' ? '[x]' : '[ ]'} ${x.kind === 'plan' ? '◆ ' : ''}${x.time ? x.time + ' ' : ''}${x.title}${x.stepId ? ' → step ' + x.stepId : ''} [${x.id}]`)); }
+  L.push('', 'REPEATS: ' + S.recurring.filter(r => !r.paused).map(r => r.title + (r.mode === 'week' ? ' ' + (r.perWeek || 1) + '×/wk' : ' set days')).join(' · '));
+  return L.join('\n');
+}
+function linkedSheet(list) { openSheet(`<h3>Matched to your goals</h3><p class="small muted">These were already in your plans, so they're now linked to the goal step instead of being doubled up.</p><div class="list">${list.map(x => `<div class="mrow"><div class="tt"><div class="title">${esc(x.title)} · ${fmt(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</div><div class="meta">= “${esc(x.step)}” in ${esc(x.goal.split(/ — |: /)[0])}</div></div><button class="btn sm" data-act="unlinkTask" data-id="${x.t}">Not the same</button></div>`).join('')}</div>`); }
 function relSim(a, b) { const x = sigWords(a), y = sigWords(b); let n = 0; x.forEach(w => { if (y.has(w)) n++; }); const u = new Set([...x, ...y]).size; return { n, j: u ? n / u : 0 }; }
 /* placing a step: confirm screen with "Also counts toward…" — Maxi browses life area → goal → step himself (no guessed suggestions) */
 let SC = null, CP = null;
@@ -1760,7 +1791,10 @@ const IT_ACTS = ({
     if (plan) { it.priority = false; it.length = ''; it.app = ''; it.cat = it.cat || 'social'; it.prep = it.prep || []; if (it.allDay) { it.time = ''; it.end = ''; } }
     if (it.time && (!it.slot || it.slot === 'any' || plan)) { const hh = Number(it.time.slice(0, 2)); it.slot = hh < 12 ? 'am' : hh < 17 ? 'pm' : 'eve'; }
     if (!it.date) it.date = today();
-    if (IT.isNew && !plan && !it.stepId && !IT.dupOk) { const dup = S.tasks.find(x => x.status === 'open' && x.kind !== 'plan' && (x.stepId || x.goalId) && !x.spanId && Math.abs(pd(x.date) - pd(it.date)) <= 7 * 864e5 && (() => { const r = relSim(x.title, title); return r.j >= 0.5 && r.n >= 2; })());
+    if (IT.isNew && !it.stepId && !IT.dupOk) { let hit = null; activeGoals().some(g => allSteps(g).some(st => { if (st.status === 'done' || !sameThingAs(title, st.title)) return false; hit = [g, st]; return true; }));
+      if (hit && !stepTarget(hit[1]) && !S.tasks.some(x => x.stepId === hit[1].id && x.status === 'open')) { it.goalId = hit[0].id; it.stepId = hit[1].id; if (hit[1].status === 'todo') hit[1].status = 'doing'; setTimeout(() => toast('Linked to your goal step “' + hit[1].title + '”'), 300); }
+      else if (hit && stepTarget(hit[1])) { it.goalId = hit[0].id; it.stepId = hit[1].id; setTimeout(() => toast('Counts toward “' + hit[1].title + '”'), 300); } }
+    if (IT.isNew && !plan && !it.stepId && !IT.dupOk) { const dup = S.tasks.find(x => x.status === 'open' && x.kind !== 'plan' && (x.stepId || x.goalId) && !x.spanId && Math.abs(pd(x.date) - pd(it.date)) <= 7 * 864e5 && (sameThingAs(x.title, title) || (() => { const r = relSim(x.title, title); return r.j >= 0.5 && r.n >= 2; })()));
       if (dup && !confirm(`You already have “${dup.title}” on ${fmt(dup.date)} from your goals. Add another copy anyway?\n\nTip: tap Cancel and move that one instead, so you only have one.`)) return; }
     const i = S.tasks.findIndex(x => x.id === it.id);
     if (i >= 0) S.tasks[i] = it; else S.tasks.push(it);
@@ -1857,6 +1891,8 @@ const ACT = {
   nextLadderPlace: el => { const g = goalById(el.dataset.g), st = g && upNextStep(g); if (!st) { V.goals.id = g.id; V.tab = 'goals'; closeSheet(); render(); return; } ACT.stepToDay({ dataset: { g: g.id, s: st.id } }); },
   allDoneYes: el => { const g = goalById(el.dataset.id); if (g) achieve(g); },
   allDoneNo: () => { closeSheet(); render(); },
+  unlinkTask: el => { const t = S.tasks.find(x => x.id === el.dataset.id); if (!t) return; const g = goalById(t.goalId), st = g && findStep(g, t.stepId); if (t.stepId) t.unlinked = [...(t.unlinked || []), t.stepId]; t.goalId = ''; t.stepId = ''; if (st && st.status === 'doing' && !S.tasks.some(x => x.stepId === st.id && x.status !== 'dropped')) st.status = 'todo'; S.linkLog = (S.linkLog || []).filter(x => x.t !== t.id); save(); el.closest('.mrow').remove(); render(); toast('Unlinked — kept as a separate task'); },
+  shareClaude: () => { const txt = claudeSummary(); openSheet(`<h3>Share your plan with Claude</h3><p class="small muted">Copied. Paste it into your chat with Claude so it sees exactly what's in your app — your goals, steps and the next 8 weeks — before changing anything. It stays between you and Claude.</p><textarea rows="10" readonly>${esc(txt)}</textarea>`); try { navigator.clipboard.writeText(txt).catch(() => { }); } catch (e) { } },
   gpMain: el => goalPicker(el.dataset.v || today(), 'main:' + el.dataset.g),
   mainOpen: el => { nav(() => { V.goals.main = el.dataset.id; V.goals.id = null; V.tab = 'goals'; }); window.scrollTo(0, 0); },
   mainClose: () => { V.goals.main = ''; render(); window.scrollTo(0, 0); },
@@ -2043,7 +2079,7 @@ const ACT = {
     let data = u.data || {};
     if (u.enc) { const pc = (document.getElementById('pc_' + u.id) || {}).value || ''; if (!pc) { toast('Type the passcode first'); return; }
       try { data = await unlock(u.enc, pc.trim()); } catch (e) { toast("That passcode didn't work"); return; } }
-    mergeData(data); S.appliedUpdates.push(u.id); PENDING = PENDING.filter(p => p !== u); save(); PENDING.length ? ACT.reviewUpdates() : closeSheet(); render(); toast('Added: ' + (u.title || 'update')); },
+    mergeData(data); S.appliedUpdates.push(u.id); const lk = linkExistingTasks(); if (lk.length) setTimeout(() => linkedSheet(lk), 400); PENDING = PENDING.filter(p => p !== u); save(); PENDING.length ? ACT.reviewUpdates() : closeSheet(); render(); toast('Added: ' + (u.title || 'update')); },
   skipUpdate: el => { S.appliedUpdates.push(el.dataset.id); PENDING = PENDING.filter(p => p.id !== el.dataset.id); save(); PENDING.length ? ACT.reviewUpdates() : closeSheet(); render(); }
 };
 let CAP = 'idea';
@@ -2393,6 +2429,7 @@ try { const u = JSON.parse(localStorage.getItem('lifeplanner.ui.goals') || 'null
 S.lastOpen = today();
 try { if (!S.dedupe1) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const nd = dedupeTasks(); if (nd) setTimeout(() => toast(`Tidied ${nd} duplicate task${nd > 1 ? 's' : ''} — one copy of each goal step now`), 1200); } } catch (e) { console.error(e); }
 try { if (!S.dedupe2) { localStorage.setItem('lifeplanner.data.preupdate', JSON.stringify(S)); const n2 = dedupeSameDay(); if (n2) setTimeout(() => toast(`Removed ${n2} doubled-up repeat task${n2 > 1 ? 's' : ''} (like Spanish twice on one day)`), 2600); } } catch (e) { console.error(e); }
+try { if (!S.link1) { S.link1 = today(); const lk = linkExistingTasks(); if (lk.length) setTimeout(() => linkedSheet(lk), 1500); } } catch (e) { console.error(e); }
 try { if (!S.cleanup3 && S.goals.some(g => g.id === 'g-spanish-fluent')) { S.cleanup3 = today(); S.goalOrder = (S.goalOrder || []).map(id => id === 'g-spanish' ? 'g-spanish-fluent' : id); const o = goalById('g-spanish'), n = goalById('g-spanish-fluent'); if (o && n && o.prio && !n.prio) { n.prio = o.prio; o.prio = ''; } if (o) { o.isEnd = false; o.pinMain = false; } } } catch (e) { }
 try { if (!S.cleanup2) { const MAP = [[/^Launch the Maxi Peak brand/i, ['ptbiz']], [/^Maxi Peak website/i, ['ptbiz']], [/^Making money from content/i, ['ptbiz']], [/^Coach while travelling/i, ['ptbiz']], [/^Qualified PT/i, ['ptbiz']], [/^(Level 2 signed off|Level 3 opened|Level 3 units)/i, ['ptbiz']], [/^Financial freedom/i, ['money']], [/^Savings pots/i, ['money']], [/^Spanish\b/i, ['spanish']], [/^Travel 2027/i, ['travel']], [/^The Big Europe Adventure/i, ['travel']], [/^Live surrounded by nature/i, ['life']], [/^Sleep reset/i, ['life']], [/^(Running PBs|Half Ironman|Combat|Full competing athlete)/i, ['physical']]];
   let hit = false; S.goalPillarFix = S.goalPillarFix || {}; S.goals.forEach(g => { const m = MAP.find(([re]) => re.test(g.title)); if (m && !g.archived) { g.pillars = m[1].slice(); S.goalPillarFix[g.id] = m[1].slice(); hit = true; } }); if (hit) S.cleanup2 = today(); } } catch (e) { }
