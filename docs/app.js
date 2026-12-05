@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.3';
+const VERSION = '4.4';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -466,17 +466,23 @@ function glanceBar(t) {
   return `<button class="glance" data-act="calDay" data-v="${t}"><div class="gk">Today at a glance</div><div class="gbar">${segs}</div>
 <div class="gmeta"><span>✓ ${done} of ${tasks.length} task${tasks.length === 1 ? '' : 's'}</span>${evTxt ? `<span class="gev">◆ ${esc(evTxt)}</span>` : ''}</div></button>`;
 }
+/* v4.4 "Why today matters" is one short paragraph (Maxi): what today's goal steps move you toward, why that end goal matters, and a line of philosophy (his own quotes or public-domain Stoic/classic lines, accurately attributed) */
+const WISE = [['Seneca', 'Whilst we are postponing, life speeds by.'], ['Seneca', 'It is not that we have a short space of time, but that we waste much of it.'], ['Epictetus', 'No great thing is produced suddenly.'], ['Epictetus', 'First say to yourself what you would be; and then do what you have to do.'], ['Marcus Aurelius', 'Do not act as if thou wert going to live ten thousand years.'], ['Marcus Aurelius', 'No longer talk at all about the kind of man that a good man ought to be, but be such.'], ['Lao Tzu', 'A journey of a thousand miles begins with a single step.'], ['Will Durant, on Aristotle', 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.']];
 function whyLines(t) {
-  /* v3.8: one line per goal touched today — the ladder it climbs (short → mid → end) with progress, and the end goal's why */
-  const seen = new Set(), ts = dayTasks(t).filter(x => x.goalId && goalById(x.goalId)).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || sortTasks(a, b)).filter(x => !seen.has(x.goalId) && seen.add(x.goalId)).slice(0, 3);
-  if (!ts.length) return '';
-  const sh = g => esc(g.title.split(/ — |: /)[0]);
-  return `<div class="sect">Why today matters</div><div class="why card">${ts.map(x => {
-    const g = goalById(x.goalId), lad = [g, ...ladderUp(g)], top = lad[lad.length - 1];
-    const chain = lad.map(y => `<span class="lz lz-${y.horizon}"><i>${HZN[y.horizon] || ''}</i> ${sh(y)} <b>${rollPct(y)}%</b></span>`).join('<span class="la">→</span>');
-    const yw = (top.why || g.why || '').split(/(?<=[.!?])\s/)[0];
-    const lead = lad.length > 1 ? `Today’s “${esc(x.title)}” moves ${sh(g)} forward — and that builds towards ${sh(top)}.` : `Today’s “${esc(x.title)}” moves ${sh(g)} forward.`;
-    return `<button class="wrow ${x.status === 'done' ? 'done' : ''}" data-act="openGoal" data-id="${g.id}"><div class="wl">${lead}</div><div class="lchain">${chain}</div>${yw ? `<div class="wy">Why it matters: ${esc(yw)}</div>` : ''}</button>`; }).join('')}</div>`;
+  const sh = g => esc(g.title.split(/ — |: /)[0]), ts = dayTasks(t).filter(x => x.goalId && goalById(x.goalId)), n = daySeed(t);
+  const goals = [...new Set(ts.map(x => x.goalId))].map(goalById), tops = [];
+  goals.forEach(g => { const top = [g, ...ladderUp(g)].slice(-1)[0]; if (!tops.includes(top)) tops.push(top); });
+  let txt;
+  if (goals.length) {
+    const a = tops[0], b = tops[1], g0 = goals[0];
+    txt = `Today moves <b>${sh(g0)}</b> forward${goals.length > 1 ? ` and ${goals.length - 1} other goal${goals.length > 2 ? 's' : ''}` : ''} — ${a.id === g0.id && !b ? `one step closer to it` : `one step closer to <b>${sh(a)}</b>`}${b ? `, and closer still to <b>${sh(b)}</b>` : ''}.`;
+    const why = (a.why || g0.why || '').split(/(?<=[.!?])\s/)[0]; if (why) txt += ` ${esc(why.replace(/^In your words:\s*/i, ''))}`;
+  } else {
+    const c = goalById(climbId()); txt = c ? `Nothing from your goals is on today. Even one small step towards <b>${sh(c)}</b> keeps the climb going — the days you don't feel like it count double.` : 'A blank page today. Decide one thing that moves your life forward, and do it.';
+  }
+  const own = S.vision.quotes || [], useOwn = own.length && n % 3 === 0, q = useOwn ? ['you', own[n % own.length]] : WISE[n % WISE.length];
+  txt += ` ${useOwn ? 'Remember what you wrote' : 'Remember what ' + q[0] + ' said'}: <i>“${esc(q[1])}”</i>`;
+  return `<div class="sect">Why today matters</div><div class="card whyp">${txt}</div>`;
 }
 function smokeLine(t) {
   const sm = S.smoke, quit = sm.quit || '2027-01-01';
@@ -580,8 +586,7 @@ function renderToday() {
 <p class="qline">${esc(dayQuote(t))}${S.vision.banner ? `<span class="qban"> · ${esc(S.vision.banner)}</span>` : ''}</p>
 ${upd}
 ${scoreBoard(t)}
-<div class="sect"><span class="grow">Your day</span><button data-act="calDay" data-v="${t}">Calendar ›</button></div>
-<div class="tline">${dayBlocks(t, 'Nothing planned yet. Tap ＋ for a task, goal step or template.', '', habitRowsBySlot(t))}</div>
+${habitTile(t)}
 ${whyLines(t)}
 ${smokeLine(t)}
 <div class="sect">Tonight</div>
@@ -790,7 +795,7 @@ ${g.note ? `<div class="gnote">${esc(g.note)}</div>` : ''}<div class="meta" styl
 ${(() => { const own = allSteps(g).length, fb = feeders(g); if (!own && !fb.length) return ''; const tot = rollPct(g);
   const parts = [own ? `own steps ${goalPct(g)}%` : '', fb.length ? `${fb.length} goal${fb.length > 1 ? 's' : ''} feeding it ${Math.round(fb.reduce((a, k) => a + rollPct(k), 0) / fb.length)}%` : ''].filter(Boolean);
   return `<div class="bar" style="margin-top:10px"><i style="width:${tot}%"></i></div><div class="small muted" style="margin-top:4px"><b>${tot}% of the way</b>${parts.length > 1 || fb.length ? ' · ' + parts.join(' + ') : ' of steps done'}</div>`; })()}
-${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${!allSteps(g).length && !g.achieved ? `<div class="card warnc">⚠ This goal has no steps yet. Add them as one line each — you can add detail later.<button class="btn sm" style="margin-top:8px" data-act="qsOpen" data-g="${g.id}">＋ Add steps</button></div>` : ''}${ladderStairs(g)}
+${g.isEnd && g.feeds.length ? `<div class="small muted" style="margin-top:6px">Also helps: ${g.feeds.map(goalById).filter(Boolean).map(x => esc(x.title)).join(', ')}</div>` : ''}${!allSteps(g).length && !g.achieved ? `<div class="card warnc">⚠ This goal has no steps yet. Add them as one line each — you can add detail later.<button class="btn sm" style="margin-top:8px" data-act="qsOpen" data-g="${g.id}">＋ Add steps</button></div>` : ''}${(() => { const up = ladderUp(g), edit = `<button class="lchip add" data-act="linkUp" data-id="${g.id}">${g.feeds.length ? 'Edit' : 'Link ↑'}</button>`; if (!up.length) return g.isEnd ? '' : `<div class="ladder">${edit}</div>`; return `<div class="ladder"><span class="small muted">Builds:</span>${up.map((x, i) => `${i ? '<span class="la">→</span>' : ''}<button class="lchip hz-${x.horizon}" data-act="openGoal" data-id="${x.id}">${x.isEnd || i === up.length - 1 ? '⛰ ' : ''}${esc(x.title.split(/ — |: /)[0])}</button>`).join('')}${edit}</div>`; })()}
 ${fedBy.length ? `<div class="sect"><span class="grow">Goals building this · ${rollPct(g)}% overall</span><button data-act="linkDown" data-id="${g.id}">Edit</button></div><div class="list">${fedBy.map(k => `<button class="mrow" data-act="openGoal" data-id="${k.id}"><div class="tt"><div class="title">${k.achieved ? '🏆 ' : ''}${esc(k.title)}</div><div class="bar"><i style="width:${rollPct(k)}%"></i></div><div class="meta">${HZN[k.horizon]} term · ${rollPct(k)}%</div></div><span class="chev">›</span></button>`).join('')}</div>` : g.horizon !== 'short' ? `<button class="btn full" style="margin-top:12px" data-act="linkDown" data-id="${g.id}">＋ Link smaller goals that build this</button>` : ''}
 ${goalUpNext(g)}
 ${storyHtml(g)}

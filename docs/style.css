@@ -534,3 +534,6 @@ html.dark .nostep{color:#F5C27A}
 .wline.wgoal .wgm{font-weight:400;font-size:11px;color:var(--accent-ink)}
 .wline.wgoal.done>span:last-child{text-decoration:none;color:var(--faint)}
 .gcount{font-size:11px;color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 14%,transparent);padding:1px 6px;border-radius:6px;margin-right:4px}
+/* v4.4 why paragraph */
+.whyp{font-size:15px;line-height:1.55;color:var(--text)}
+.whyp i{color:var(--muted)}
