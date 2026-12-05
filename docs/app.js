@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.0';
+const VERSION = '6.1';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -771,7 +771,7 @@ function mainList() {
 }
 function mainGoalView(E) {
   const mo = { month: 'short', year: 'numeric' }, why = (E.why || '').split(/(?<=[.!?])\s/)[0].replace(/^In your words:\s*/i, '');
-  let h = `<button class="back" data-act="mainClose">‹ Goals</button><h3 class="mgtitle">${E.isEnd || E.horizon === 'long' ? '⛰ ' : ''}${esc(E.title.split(/ — |: /)[0])}</h3>`;
+  let h = `<button class="back" data-act="mainClose">‹ Goals</button><h3 class="mgtitle" data-act="goalRename" data-id="${E.id}">${E.isEnd || E.horizon === 'long' ? '⛰ ' : ''}${esc(E.title.split(/ — |: /)[0])} <span class="ren">✎</span></h3>`;
   const heads = S.goals.filter(k => !k.archived && k.feeds.includes(E.id) && !k.isEnd && !k.pinMain).sort((a, b) => (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999'));
   V.aTrk = V.aTrk || {}; const H = heads.find(x => x.id === V.aTrk[E.id]) || heads[0];
   if (heads.length > 1) h += `<div class="trkrow"><div class="chips scroll">${heads.map(x => `<button class="chip ${x.id === H.id ? 'on' : ''}" data-act="aTrk" data-e="${E.id}" data-v="${x.id}">${esc(trackName(x))}</button>`).join('')}</div><button class="trkren" data-act="trkRename" data-id="${H.id}" aria-label="Rename route">✎</button></div>`;
@@ -896,7 +896,7 @@ function goalDetail(g) {
   const hz = { short: 'Short term', mid: 'Mid term', long: 'Long term' }[g.horizon];
   let h = `<div class="page-top">${backBtn('goalBack', 'Goals')}<span style="flex:1"></span><button class="btn sm" data-act="editGoal" data-id="${g.id}">Edit</button></div><div class="wrap" style="padding-top:0">
 <div class="gp">${g.pillars.map(p => { const pl = pillarById(p); return pl ? pl.icon + ' ' + esc(pl.name) : ''; }).join(' · ')}</div>
-<h2 style="margin-top:4px">${esc(g.title)}</h2>${!g.achieved && !g.archived ? `<button class="chip ${S.focus.includes(g.id) ? 'on' : ''}" style="margin-top:8px" data-act="focusToggle" data-id="${g.id}">${S.focus.includes(g.id) ? '★ Focus goal' : '☆ Make a focus goal'}</button>` : ''}${!g.archived && isMain(g) ? `<div class="chips" style="margin-top:8px">${[['high', '🔥 Priority'], ['', 'Normal'], ['later', 'Later']].map(([v, l]) => `<button class="chip sm ${(g.prio || '') === v ? 'on' : ''}" data-act="gPrio" data-id="${g.id}" data-v="${v}">${l}</button>`).join('')}</div>` : ''}${!g.archived ? `<button class="chip ${g.pinMain || isMain(g) ? 'on' : ''}" style="margin-top:8px;margin-left:6px" ${g.pinMain || !isMain(g) ? `data-act="pinMain" data-id="${g.id}"` : ''}>${isMain(g) ? '📌 In main goals' : '📌 Show in main goals'}</button>` : ''}${!g.archived && g.horizon !== 'short' ? `<button class="chip ${g.isEnd ? 'on' : ''}" style="margin-top:8px;margin-left:6px" data-act="endToggle" data-id="${g.id}">${g.isEnd ? '⛰ End goal' : '⛰ Make it an end goal'}</button>` : ''}
+<h2 style="margin-top:4px" class="gtitle" data-act="goalRename" data-id="${g.id}">${esc(g.title)} <span class="ren">✎</span></h2>${!g.achieved && !g.archived ? `<button class="chip ${S.focus.includes(g.id) ? 'on' : ''}" style="margin-top:8px" data-act="focusToggle" data-id="${g.id}">${S.focus.includes(g.id) ? '★ Focus goal' : '☆ Make a focus goal'}</button>` : ''}${!g.archived && isMain(g) ? `<div class="chips" style="margin-top:8px">${[['high', '🔥 Priority'], ['', 'Normal'], ['later', 'Later']].map(([v, l]) => `<button class="chip sm ${(g.prio || '') === v ? 'on' : ''}" data-act="gPrio" data-id="${g.id}" data-v="${v}">${l}</button>`).join('')}</div>` : ''}${!g.archived ? `<button class="chip ${g.pinMain || isMain(g) ? 'on' : ''}" style="margin-top:8px;margin-left:6px" ${g.pinMain || !isMain(g) ? `data-act="pinMain" data-id="${g.id}"` : ''}>${isMain(g) ? '📌 In main goals' : '📌 Show in main goals'}</button>` : ''}${!g.archived && g.horizon !== 'short' ? `<button class="chip ${g.isEnd ? 'on' : ''}" style="margin-top:8px;margin-left:6px" data-act="endToggle" data-id="${g.id}">${g.isEnd ? '⛰ End goal' : '⛰ Make it an end goal'}</button>` : ''}
 ${g.note ? `<div class="gnote">${esc(g.note)}</div>` : ''}<div class="meta" style="margin-top:4px">${g.isEnd ? 'End goal' : hz}${isWaiting(g) ? ' · ⏳ waiting, starts ' + whenTxt(g, 'start') : g.start ? ' · from ' + whenTxt(g, 'start') : ''}${g.deadline ? ' · by ' + whenTxt(g, 'deadline') : ' · no date yet'}${g.achieved ? ' · 🏆 Achieved ' + fmt(g.achieved) : ''}</div>
 ${(() => { const own = allSteps(g).length, fb = feeders(g); if (!own && !fb.length) return ''; const tot = rollPct(g);
   const parts = [own ? `own steps ${goalPct(g)}%` : '', fb.length ? `${fb.length} goal${fb.length > 1 ? 's' : ''} feeding it ${Math.round(fb.reduce((a, k) => a + rollPct(k), 0) / fb.length)}%` : ''].filter(Boolean);
@@ -1906,6 +1906,8 @@ const ACT = {
     const r = await gh(''); if (!r.ok) { if (keep.token) syncSet(keep); else localStorage.removeItem(SYNC_KEY); m.textContent = r.status === 404 ? "Can't find life-planner-data — make sure step 1 is done and the key has that repo selected." : r.status === 401 ? 'GitHub says the key is wrong or expired.' : 'GitHub error ' + r.status; return; }
     const j = await r.json(); if (!j.private) { localStorage.removeItem(SYNC_KEY); m.textContent = '⚠ That repo is PUBLIC. On GitHub: repo Settings → Change visibility → Private, then try again.'; return; }
     m.textContent = 'Connected — sending the first copy…'; await syncNow(true); if (syncCfg().err) { m.textContent = 'Connected, but saving failed (' + syncCfg().err + '). Check Contents is Read and write.'; return; } closeSheet(); render(); toast('☁️ Sync is on — Claude can see your plan now'); },
+  goalRename: el => { const g = goalById(el.dataset.id); if (!g) return; openSheet(`<h3>Rename goal</h3><input id="gr_t" value="${esc(g.title)}" autocomplete="off"><div class="small muted" style="margin-top:6px">Only the name changes — steps, links and progress stay as they are.</div><div class="row-btns"><button class="btn primary full" data-act="goalRenameSave" data-id="${g.id}">Save</button></div>`); setTimeout(() => { const i = $('#gr_t'); if (i) { i.focus(); i.select(); } }, 60); },
+  goalRenameSave: el => { const g = goalById(el.dataset.id), v = ($('#gr_t').value || '').trim(); if (!g || !v) return; g.title = v; save(); closeSheet(); render(); toast('Renamed'); },
   shareClaude: () => { const txt = claudeSummary(); openSheet(`<h3>Share your plan with Claude</h3><p class="small muted">Copied. Paste it into your chat with Claude so it sees exactly what's in your app — your goals, steps and the next 8 weeks — before changing anything. It stays between you and Claude.</p><textarea rows="10" readonly>${esc(txt)}</textarea>`); try { navigator.clipboard.writeText(txt).catch(() => { }); } catch (e) { } },
   gpMain: el => goalPicker(el.dataset.v || today(), 'main:' + el.dataset.g),
   mainOpen: el => { nav(() => { V.goals.main = el.dataset.id; V.goals.id = null; V.tab = 'goals'; }); window.scrollTo(0, 0); },

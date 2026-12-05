@@ -606,3 +606,6 @@ html.dark .nostep{color:#F5C27A}
 /* v5.8 Today habits grouped by part of day */
 .htile .hgrp{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 0 4px;font-weight:600}
 .htile .hgrp:first-child{margin-top:2px}
+/* v6.1 tap a goal's name to rename it */
+.gtitle,.mgtitle{cursor:pointer}
+.gtitle .ren,.mgtitle .ren{font-size:.6em;opacity:.45;vertical-align:middle;margin-left:4px}
