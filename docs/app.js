@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '4.4';
+const VERSION = '4.5';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -675,7 +675,7 @@ function renderGoals() {
 <div class="seg">${[['path', '🧭 Path'], ['short', 'Short'], ['mid', 'Mid'], ['long', 'Long']].map(([k, l]) => `<button class="${!G.archived && G.h === k ? 'on' : ''}" data-act="goalH" data-v="${k}">${l}</button>`).join('')}</div>
 <div class="chips scroll" style="margin-top:10px"><button class="chip ${G.p === 'all' ? 'on' : ''}" data-act="goalP" data-v="all">All</button>${S.pillars.map(p => `<button class="chip ${G.p === p.id ? 'on' : ''}" data-act="goalP" data-v="${p.id}">${p.icon} ${esc(p.name)}</button>`).join('')}<button class="chip" data-act="managePillars">⚙︎ Pillars</button></div>`;
   h = h.replace(/<div class="seg">[\s\S]*?<\/div>\n/, '');
-  if (!G.archived && G.p !== 'all') return h.replace(/<div class="chips scroll"/, `<button class="back" data-act="goalP" data-v="all">‹ All life areas</button><div class="chips scroll"`) + (G.p === 'none' ? noAreaList() : pillarPath(G.p)) + '</div>';
+  if (!G.archived && G.p !== 'all') return h.replace(/<div class="chips scroll"[\s\S]*?<\/div>/, `<button class="back" data-act="goalP" data-v="all">‹ All life areas</button>`) + (G.p === 'none' ? noAreaList() : G.p === 'untracked' ? untrackedList() : areaLadder(G.p)) + '</div>';
   if (!G.archived) return h.replace(/<div class="chips scroll"[\s\S]*?<\/div>/, '') + areaTiles() + '</div>';
   if (G.archived) h += `<div class="sect"><span class="grow">Achieved & archived</span><button data-act="goalArchived">Back</button></div>`;
   if (!list.length) h += `<div class="card empty" style="margin-top:12px">${G.archived ? 'Nothing here yet.' : 'No goals here yet. Add one, or ask Claude to research a goal and send it in with full steps.'}</div>`;
@@ -737,10 +737,45 @@ function areaTiles() {
   let h = `<p class="small muted" style="margin:10px 2px 0">Tap a life area to see its goals in order: short term first, building down to long term.</p><div class="tiles">`;
   areas.forEach(([id, ic, nm]) => { const gs = areaGoals(id), pct = gs.length ? Math.round(gs.reduce((a, g) => a + rollPct(g), 0) / gs.length) : 0, soon = gs.filter(g => g.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline))[0];
     h += `<button class="card atile" data-act="goalP" data-v="${id}"><div class="aic">${ic}</div><div class="gt">${esc(nm)}</div><div class="meta">${gs.length} goal${gs.length === 1 ? '' : 's'}${gs.length ? ' · ' + pct + '%' : ''}</div>${gs.length ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}${soon ? `<div class="meta">Next due: ${esc(soon.title.split(/ — |: /)[0])} · ${whenTxt(soon, 'deadline', { month: 'short', year: 'numeric' })}</div>` : ''}${gs.filter(g => !allSteps(g).length).length ? `<div class="nostep">⚠ ${gs.filter(g => !allSteps(g).length).length} need steps</div>` : ''}</button>`; });
+  const ut = untracked(); if (ut.length) h += `<button class="card atile" data-act="goalP" data-v="untracked"><div class="aic">🧭</div><div class="gt">Untracked goals</div><div class="meta">${ut.length} goal${ut.length === 1 ? '' : 's'} not on a ladder yet</div></button>`;
   h += `</div><div class="row-btns" style="margin-top:14px"><button class="btn" data-act="goalArchived">🏆 Achieved & archived</button><button class="btn" data-act="managePillars">⚙︎ Life areas</button></div>`;
   return h;
 }
 function noAreaList() { const gs = areaGoals('none'); return `<div class="pp-head"><span class="pp-ic">•</span><div><div class="gt">No life area yet</div><div class="small muted">Open a goal → Edit to give it a life area</div></div></div><div class="list">${gs.map(g => `<button class="mrow" data-act="openGoal" data-id="${g.id}"><div class="tt"><div class="title">${esc(g.title)}</div><div class="meta">${HZN[g.horizon]} term</div></div><span class="chev">›</span></button>`).join('')}</div>`; }
+/* v4.5 life-area ladder (Maxi chose "one track at a time"): area → end goal (chips if several) → tracks (one per goal feeding the end goal, named by Maxi via `trackName` on the track's head goal) → ladder read top to bottom: current rung (next 3 steps inline with tick / Place) → later rungs → ⛰ end goal last. Done goals leave the ladder into "Completed". Goals on no ladder → "Untracked goals" tile. */
+function untracked() { return activeGoals().filter(g => !g.isEnd && g.horizon !== 'long' && !g.feeds.some(id => { const x = goalById(id); return x && !x.archived; }) && !feeders(g).length); }
+function trackGoals(head, endId) { const out = [], seen = new Set(); const walk = (x, d) => { if (seen.has(x.id) || d > 6) return; seen.add(x.id); out.push(x); S.goals.filter(k => !k.archived && k.feeds.includes(x.id) && !k.isEnd).forEach(k => walk(k, d + 1)); }; walk(head, 0); return out; }
+function areaEnds(pid) { return S.goals.filter(g => !g.archived && !g.achieved && g.pillars.includes(pid) && isEndGoal(g) && (g.isEnd || g.horizon === 'long' || feeders(g).length)).sort((a, b) => (S.focus.includes(b.id) ? 1 : 0) - (S.focus.includes(a.id) ? 1 : 0) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
+function trackName(h) { return h.trackName || h.title.split(/ — |: /)[0]; }
+function rungStep(g, s) { const t = stepTask(s.id), cm = countMeta(s), placed = cm ? stepFull(s) : t && t.status === 'open';
+  return `<div class="rstep${fl(s.id)}"><button class="rtick" data-act="rungTick" data-g="${g.id}" data-s="${s.id}" aria-label="Mark done"></button><div class="tt" data-act="stepInfo" data-g="${g.id}" data-s="${s.id}"><div class="title">${esc(s.title)}</div>${cm || placed ? `<div class="meta">${cm ? esc(cm) : '<span class="okc">📅 ' + fmt(t.date, { weekday: 'short', day: 'numeric', month: 'short' }) + '</span>'}</div>` : ''}${s.note ? `<div class="meta">✎ ${esc(s.note)}</div>` : ''}</div>${placed && !cm ? '' : `<button class="btn sm" data-act="stepToDay" data-g="${g.id}" data-s="${s.id}">${cm && stepCount(s).planned ? '＋ Another' : 'Place'}</button>`}</div>`; }
+function rungHtml(g, cur, endG) {
+  const mo = { month: 'short', year: 'numeric' }, when = isWaiting(g) ? '⏳ starts ' + whenTxt(g, 'start', mo) : g.deadline ? 'by ' + whenTxt(g, 'deadline', mo) : g.start ? 'from ' + whenTxt(g, 'start', mo) : 'no date yet';
+  const open = allSteps(g).filter(x => x.status !== 'done'), exp = V.rungOpen === g.id, isEndR = endG && g.id === endG.id;
+  let h = `<div class="rung${cur ? ' cur' : ''}${isEndR ? ' endr' : ''}${exp ? ' exp' : ''}"><button class="rhead" data-act="rungOpen" data-id="${g.id}"><span class="rt">${isEndR ? '⛰ ' : cur ? '📍 ' : ''}${esc(g.title)}</span><span class="rm">${isEndR ? 'End goal' : HZN[g.horizon]} · ${when} · ${rollPct(g)}%${cur && !isEndR ? ' · you’re here' : ''}</span><span class="sbar"><i style="width:${rollPct(g)}%"></i></span></button>`;
+  if (!allSteps(g).length) h += `<button class="nostep" data-act="qsOpen" data-g="${g.id}">⚠ No steps yet — tap to add</button>`;
+  else if (cur || exp) { const show = exp ? open : open.slice(0, 3); h += `<div class="rsteps">${cur && !exp ? '<div class="rlab">Next steps</div>' : ''}${show.map(x => rungStep(g, x)).join('')}${!exp && open.length > 3 ? `<button class="rmore" data-act="rungOpen" data-id="${g.id}">${open.length - 3} more steps ▾</button>` : ''}</div>`; }
+  if (exp) h += `${g.note ? `<div class="gnote">${esc(g.note)}</div>` : ''}<div class="rfoot"><button class="btn sm" data-act="openGoal" data-id="${g.id}">Open full goal page ›</button><button class="btn sm" data-act="rungOpen" data-id="${g.id}">Close ▴</button></div>`;
+  return h + '</div>';
+}
+function areaLadder(pid) {
+  const pl = pillarById(pid); if (!pl) return '';
+  const ends = areaEnds(pid), ut = untracked().filter(g => g.pillars.includes(pid));
+  let h = `<div class="pp-head"><span class="pp-ic">${pl.icon}</span><div><div class="gt">${esc(pl.name)}</div><div class="small muted">${areaGoals(pid).length} goals</div></div></div>`;
+  if (!ends.length) return h + `<div class="card empty" style="margin-top:12px">No end goal in this area yet. Make a long-term goal, or tick “⛰ End goal” on one, and link smaller goals to it.</div>` + (ut.length ? `<div class="sect">Untracked here</div><div class="list">${ut.map(g => `<button class="mrow" data-act="openGoal" data-id="${g.id}"><div class="tt"><div class="title">${esc(g.title)}</div></div><span class="chev">›</span></button>`).join('')}</div>` : '');
+  V.aEnd = V.aEnd || {}; const E = goalById(V.aEnd[pid]) && ends.some(x => x.id === V.aEnd[pid]) ? goalById(V.aEnd[pid]) : ends[0];
+  if (ends.length > 1) h += `<div class="chips scroll endchips">${ends.map(e => `<button class="chip ${e.id === E.id ? 'on' : ''}" data-act="aEnd" data-p="${pid}" data-v="${e.id}">⛰ ${esc(e.title.split(/ — |: /)[0])}</button>`).join('')}</div>`;
+  const heads = S.goals.filter(k => !k.archived && k.feeds.includes(E.id) && !k.isEnd).sort((a, b) => (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999'));
+  V.aTrk = V.aTrk || {}; const H = heads.find(x => x.id === V.aTrk[E.id]) || heads[0];
+  if (heads.length) h += `<div class="trkrow"><div class="chips scroll">${heads.map(x => `<button class="chip ${x.id === H.id ? 'on' : ''}" data-act="aTrk" data-e="${E.id}" data-v="${x.id}">${esc(trackName(x))}</button>`).join('')}</div><button class="trkren" data-act="trkRename" data-id="${H.id}" aria-label="Rename track">✎</button></div>`;
+  const tg = H ? trackGoals(H, E.id) : [], live = tg.filter(g => !g.achieved).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || (a.start || goalDate(a) || '9999').localeCompare(b.start || goalDate(b) || '9999')), done = tg.filter(g => g.achieved);
+  const curG = live.find(g => !isWaiting(g) && rollPct(g) < 100) || (live.length ? null : E);
+  h += `<div class="ladder2">${live.map(g => rungHtml(g, curG && g.id === curG.id, null)).join('')}${rungHtml(E, curG && curG.id === E.id, E)}</div>`;
+  if (done.length) h += `<details class="grp"><summary>✓ Completed on this track <span class="muted">(${done.length})</span></summary><div class="list">${done.map(g => `<button class="mrow" data-act="openGoal" data-id="${g.id}"><div class="tt"><div class="title">🏆 ${esc(g.title)}</div><div class="meta">Achieved ${fmt(g.achieved)}</div></div><span class="chev">›</span></button>`).join('')}</div></details>`;
+  if (ut.length) h += `<div class="small muted" style="margin-top:14px">${ut.length} goal${ut.length > 1 ? 's' : ''} in this area ${ut.length > 1 ? 'aren’t' : 'isn’t'} on a ladder — see 🧭 Untracked goals.</div>`;
+  return h;
+}
+function untrackedList() { const gs = untracked(); return `<div class="pp-head"><span class="pp-ic">🧭</span><div><div class="gt">Untracked goals</div><div class="small muted">Not linked to a bigger goal. Open one → “Link ↑” to put it on a ladder.</div></div></div><div class="list" style="margin-top:12px">${gs.map(g => `<button class="mrow" data-act="openGoal" data-id="${g.id}"><div class="tt"><div class="title">${esc(g.title)}</div><div class="meta">${HZN[g.horizon]} term · ${g.deadline ? 'by ' + whenTxt(g, 'deadline') : 'no date yet'} · ${rollPct(g)}%${allSteps(g).length ? '' : ' · ⚠ no steps'}</div></div><span class="chev">›</span></button>`).join('') || '<div class="empty">Every goal is on a ladder.</div>'}</div>`; }
 function pillarPath(pid) {
   const pl = pillarById(pid); if (!pl) return '';
   const gs = activeGoals().filter(g => g.pillars.includes(pid));
@@ -1666,7 +1701,7 @@ function setStepStatus(g, s, st) { s.status = st; s.doneOn = st === 'done' ? tod
 /* how many days in a row a step usually runs for, from its title ("for a week", "7 days in a row", "2 weeks") */
 function stepDays(s) { if (s.days) return s.days; if (stepTarget(s)) return 1; const t = s.title || ''; let m = t.match(/(\d+)\s*days?\b/i); if (m && +m[1] > 1 && +m[1] <= 31) return +m[1]; m = t.match(/(\d+|two|three)\s*weeks?\b/i); if (m) return 7 * ({ two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]); if (/(full|whole|for a|for one|this|a full|1)\s*week|every day this week|each day this week/i.test(t)) return 7; return 1; }
 /* count steps: "Complete 15 triathlon sessions" can be placed again and again; each ticked task counts, the step is done at the target */
-function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.match(/\b(\d{1,3})\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
+function stepTarget(s) { if (!s) return 0; if (s.target) return +s.target || 0; const t = s.title || ''; if (/a week|per week|weekly|in a row/i.test(t)) return 0; const m = t.match(/\b(\d{1,3})\s*(?:x\s*)?(?:[a-z&'’-]+\s+){0,3}?(sessions?|runs?|swims?|rides?|bikes?|workouts?|times|videos?|posts?|reels?|classes|lessons?|chapters?|books?|bricks?|calls?|shoots?|trainings?)\b/i); if (m && new RegExp('\\b' + m[1] + '\\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)', 'i').test(t)) return 0; return m && +m[1] >= 2 && +m[1] <= 365 ? +m[1] : 0; }
 function stepCount(s) { const ts = S.tasks.filter(t => t.status !== 'dropped' && (t.stepId === s.id || (t.extraSteps || []).some(x => x[1] === s.id))); return { done: ts.filter(t => t.status === 'done').length + (+s.countAdj || 0), planned: ts.filter(t => t.status === 'open').length }; }
 /* true when a step needs nothing more placing: a normal step with an open task, or a count step with enough planned + done */
 function stepFull(s) { const n = stepTarget(s); if (!n) return S.tasks.some(t => t.stepId === s.id && t.status === 'open'); const c = stepCount(s); return c.done + c.planned >= n; }
@@ -1711,6 +1746,11 @@ const ACT = {
   nextLadderPlace: el => { const g = goalById(el.dataset.g), st = g && upNextStep(g); if (!st) { V.goals.id = g.id; V.tab = 'goals'; closeSheet(); render(); return; } ACT.stepToDay({ dataset: { g: g.id, s: st.id } }); },
   allDoneYes: el => { const g = goalById(el.dataset.id); if (g) achieve(g); },
   allDoneNo: () => { closeSheet(); render(); },
+  aEnd: el => { V.aEnd = V.aEnd || {}; V.aEnd[el.dataset.p] = el.dataset.v; V.rungOpen = ''; render(); },
+  aTrk: el => { V.aTrk = V.aTrk || {}; V.aTrk[el.dataset.e] = el.dataset.v; V.rungOpen = ''; render(); },
+  trkRename: el => { const g = goalById(el.dataset.id); if (!g) return; const n = prompt('Name this track (e.g. Triathlon, Combat, Running)', g.trackName || ''); if (n === null) return; g.trackName = n.trim(); save(); render(); },
+  rungOpen: el => { V.rungOpen = V.rungOpen === el.dataset.id ? '' : el.dataset.id; render(); },
+  rungTick: el => { const g = goalById(el.dataset.g), st = g && findStep(g, el.dataset.s); if (!st) return; if (stepTarget(st)) { st.countAdj = (+st.countAdj || 0) + 1; if (stepCount(st).done >= stepTarget(st)) setStepStatus(g, st, 'done'); } else setStepStatus(g, st, 'done'); save(); render(); toast('✓ ' + st.title, 'Undo', () => { if (stepTarget(st) && st.countAdj) { st.countAdj--; if (st.status === 'done' && stepCount(st).done < stepTarget(st)) setStepStatus(g, st, 'doing'); } else setStepStatus(g, st, 'todo'); save(); render(); }); },
   nbNext: () => { V.nbIdx = (V.nbIdx || 0) + 1; nextBar(true); },
   itGoalStep: () => { const d = IT && IT.base.date || today(); IT = null; goalPicker(d); },
   itTemplate: () => { const d = IT && IT.base.date || today(); IT = null; ACT.applyTemplate({ dataset: { v: d } }); },
