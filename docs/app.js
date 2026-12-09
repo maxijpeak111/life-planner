@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.4';
+const VERSION = '6.5';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -518,7 +518,7 @@ function goalUpNext(g) {
 /* repeating tasks, "X times a week" mode */
 function weekRepeats(ws) {
   const we = addDays(ws, 6);
-  return S.recurring.filter(r => r.mode === 'week' && !r.paused).map(r => { const ts = S.tasks.filter(t => t.recurringId === r.id && t.date >= ws && t.date <= we && t.status !== 'dropped');
+  return S.recurring.filter(r => r.mode === 'week' && !r.paused && (!r.start || r.start <= we) && (!r.end || r.end >= ws)).map(r => { const ts = S.tasks.filter(t => t.recurringId === r.id && t.date >= ws && t.date <= we && t.status !== 'dropped');
     return { r, placed: ts.length, done: ts.filter(t => t.status === 'done').length, left: Math.max(0, (r.perWeek || 1) - ts.length) }; });
 }
 function weekRepDays(r, ws) { const we = addDays(ws, 6); return S.tasks.filter(t => t.recurringId === r.id && t.date >= ws && t.date <= we && t.status !== 'dropped').sort((a, b) => a.date.localeCompare(b.date)).map(t => (t.status === 'done' ? '✓ ' : '📅 ') + fmt(t.date, { weekday: 'short', day: 'numeric' })).join(', '); }
@@ -973,10 +973,13 @@ function jMonthly() {
 }
 
 /* ----- More ----- */
+const MEDIA_KINDS = ['Book', 'Podcast', 'Course', 'Learning material', 'Literature', 'Article', 'Video'];
+const MEDIA_ICON = { Book: '📖', Podcast: '🎧', Course: '🎓', 'Learning material': '🧠', Literature: '📜', Article: '📄', Video: '🎬' };
+function mediaIcon(k) { return MEDIA_ICON[k] || '📖'; }
 const COLL = {
   wins: { title: 'Wins', icon: '🏆', key: 'wins', add: 'Add a win', fields: () => [{ k: 'title', label: 'Win' }, { k: 'date', label: 'Date', type: 'date' }, { k: 'pillar', label: 'Pillar', type: 'select', options: [{ v: '', l: '—' }, ...S.pillars.map(p => ({ v: p.id, l: p.icon + ' ' + p.name }))] }, { k: 'note', label: 'Note', type: 'textarea' }], primary: x => x.title, sub: x => [fmt(x.date), pillarById(x.pillar)?.icon].filter(Boolean).join(' '), sort: (a, b) => (b.date || '').localeCompare(a.date || ''), dflt: () => ({ date: today() }) },
   people: { title: 'People', icon: '👥', key: 'people', add: 'Add a person', fields: () => [{ k: 'name', label: 'Name' }, { k: 'relation', label: 'Who they are' }, { k: 'next', label: 'Next thing (message, meet-up, birthday…)' }, { k: 'date', label: 'When', type: 'date' }, { k: 'notes', label: 'Notes', type: 'textarea' }], primary: x => x.name, sub: x => [x.relation, x.next, x.date ? fmt(x.date) : ''].filter(Boolean).join(' · '), sort: (a, b) => (a.date || '9').localeCompare(b.date || '9'), toDay: x => ({ title: (x.next || 'Message') + ' — ' + x.name, tag: 'P', date: x.date || today() }) },
-  reading: { title: 'Reading & learning', icon: '📚', key: 'reading', add: 'Add a book or course', fields: () => [{ k: 'title', label: 'Title' }, { k: 'author', label: 'Author / provider' }, { k: 'kind', label: 'Type', type: 'select', options: ['Book', 'Course', 'Article', 'Podcast', 'Video'].map(v => ({ v, l: v })) }, { k: 'status', label: 'Status', type: 'select', options: [{ v: 'want', l: 'Want to' }, { v: 'now', l: 'Reading / doing now' }, { v: 'done', l: 'Finished' }] }, { k: 'notes', label: 'Notes / takeaways', type: 'textarea', rows: 5 }], primary: x => x.title, sub: x => [x.author, { want: 'Want to', now: 'Now', done: 'Finished' }[x.status]].filter(Boolean).join(' · '), sort: (a, b) => ({ now: 0, want: 1, done: 2 }[a.status] ?? 1) - ({ now: 0, want: 1, done: 2 }[b.status] ?? 1), dflt: () => ({ kind: 'Book', status: 'want' }) },
+  reading: { title: 'Media & learning log', icon: '🗂️', key: 'reading', add: 'Add to your log', fields: () => [{ k: 'title', label: 'Title' }, { k: 'author', label: 'By (author, host, provider)' }, { k: 'kind', label: 'Type', type: 'select', options: MEDIA_KINDS.map(v => ({ v, l: mediaIcon(v) + ' ' + v })) }, { k: 'status', label: 'Status', type: 'select', options: [{ v: 'want', l: 'Want to' }, { v: 'now', l: 'On it now' }, { v: 'done', l: 'Finished' }] }, { k: 'link', label: 'Link (optional)' }, { k: 'notes', label: 'Notes / key takeaways', type: 'textarea', rows: 5 }], primary: x => mediaIcon(x.kind) + ' ' + (x.title || ''), sub: x => [x.kind, x.author, { want: 'Want to', now: 'On it now', done: 'Finished' }[x.status]].filter(Boolean).join(' · '), sort: (a, b) => ({ now: 0, want: 1, done: 2 }[a.status] ?? 1) - ({ now: 0, want: 1, done: 2 }[b.status] ?? 1), dflt: () => ({ kind: V.mediaKind && V.mediaKind !== 'all' ? V.mediaKind : 'Book', status: 'want' }) },
   admin: { title: 'Life admin', icon: '🗂️', key: 'admin', add: 'Add an admin item', fields: () => [{ k: 'title', label: 'What' }, { k: 'date', label: 'Due', type: 'date' }, { k: 'notes', label: 'Notes', type: 'textarea' }, { k: 'done', label: 'Done', type: 'check' }], primary: x => (x.done ? '✓ ' : '') + x.title, sub: x => x.date ? 'Due ' + fmt(x.date) : '', sort: (a, b) => (a.done - b.done) || (a.date || '9').localeCompare(b.date || '9'), toDay: x => ({ title: x.title, tag: 'P', date: x.date && x.date > today() ? x.date : today() }) },
   timeline: { title: 'Life timeline', icon: '🧭', key: 'timeline', add: 'Add a moment or marker', fields: () => [{ k: 'title', label: 'What' }, { k: 'date', label: 'Date', type: 'date' }, { k: 'notes', label: 'Notes', type: 'textarea' }], primary: x => x.title, sub: x => fmt(x.date, { day: 'numeric', month: 'short', year: 'numeric' }) + (x.date > today() ? ' · ahead' : ''), sort: (a, b) => (a.date || '').localeCompare(b.date || '') },
   travel: { title: 'Travel bucket list', icon: '✈️', key: 'travel', add: 'Add a place or trip', fields: () => [{ k: 'place', label: 'Place / trip' }, { k: 'status', label: 'Status', type: 'select', options: [{ v: 'dream', l: 'Dream' }, { v: 'planning', l: 'Planning' }, { v: 'booked', l: 'Booked' }, { v: 'done', l: 'Done' }] }, { k: 'priority', label: 'Top priority', type: 'check' }, { k: 'cost', label: 'Rough cost' }, { k: 'date', label: 'Target date', type: 'date' }, { k: 'notes', label: 'Notes / route', type: 'textarea', rows: 5 }], primary: x => (x.priority ? '🔝 ' : '') + x.place, sub: x => [{ dream: 'Dream', planning: 'Planning', booked: 'Booked', done: 'Done' }[x.status], x.cost, x.date ? fmt(x.date, { month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' · '), sort: (a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0), dflt: () => ({ status: 'dream' }) }
@@ -992,13 +995,17 @@ function renderMore() {
   if (m === 'apps') return appsPage();
   if (m === 'settings') return settingsPage();
   const open = S.inbox.filter(i => !i.done).length;
-  const rows = [['habits', '🔥', 'Habits', activeHabits().length], ['repeats', '↻', 'Repeating tasks', S.recurring.filter(r => !r.paused).length || ''], ['inbox', '💡', 'Ideas & plans', open || ''], ['journal', '📓', 'Journal & reviews', ''], ['vision', '🏔️', 'Vision & why', ''], ['wins', '🏆', 'Wins', S.wins.length + S.goals.filter(g => g.achieved).length || ''], ['people', '👥', 'People', S.people.length || ''], ['reading', '📚', 'Reading & learning', S.reading.filter(r => r.status === 'now').length ? S.reading.filter(r => r.status === 'now').length + ' now' : ''], ['travel', '✈️', 'Travel bucket list', S.travel.length || ''], ['timeline', '🧭', 'Life timeline', S.timeline.length || ''], ['templates', '🧩', 'Day templates', ''], ['apps', '📱', 'My other apps', ''], ['settings', '⚙️', 'Settings & backup', '']];
+  const rows = [['habits', '🔥', 'Habits', activeHabits().length], ['repeats', '↻', 'Repeating tasks', S.recurring.filter(r => !r.paused).length || ''], ['inbox', '💡', 'Ideas & plans', open || ''], ['journal', '📓', 'Journal & reviews', ''], ['vision', '🏔️', 'Vision & why', ''], ['wins', '🏆', 'Wins', S.wins.length + S.goals.filter(g => g.achieved).length || ''], ['people', '👥', 'People', S.people.length || ''], ['reading', '🗂️', 'Media & learning log', S.reading.filter(r => r.status === 'now').length ? S.reading.filter(r => r.status === 'now').length + ' now' : ''], ['travel', '✈️', 'Travel bucket list', S.travel.length || ''], ['timeline', '🧭', 'Life timeline', S.timeline.length || ''], ['templates', '🧩', 'Day templates', ''], ['apps', '📱', 'My other apps', ''], ['settings', '⚙️', 'Settings & backup', '']];
   return `<div class="page-top"><h2>More</h2></div><div class="wrap" style="padding-top:4px"><div class="list">${rows.map(([k, ic, nm, ct]) => `<button class="mrow" data-act="moreGo" data-v="${k}"><span class="ic">${ic}</span><span class="nm">${nm}</span><span class="ct">${ct}</span><span class="chev">›</span></button>`).join('')}</div><p class="small muted center" style="margin-top:16px">Life Planner v${VERSION} · saved on this phone</p></div>`;
 }
 function moreTop(title, btn = '') { return `<div class="page-top">${backBtn('moreGo', 'More', 'data-v=""')}<span style="flex:1"></span>${btn}</div><div class="wrap" style="padding-top:0"><h2 style="margin-bottom:8px">${title}</h2>`; }
 function collPage(c) {
-  const items = [...S[c.key]].sort(c.sort || (() => 0));
+  let items = [...S[c.key]].sort(c.sort || (() => 0));
   let h = moreTop(c.icon + ' ' + c.title, `<button class="btn sm" data-act="collAdd" data-v="${c.key}">＋ Add</button>`);
+  if (c.key === 'reading') { const mk = V.mediaKind || 'all', kinds = MEDIA_KINDS.filter(k => S.reading.some(r => (r.kind || 'Book') === k) || !['Article', 'Video'].includes(k));
+    h += `<div class="chips scroll" style="margin:10px 0 12px"><button class="chip ${mk === 'all' ? 'on' : ''}" data-act="mediaKind" data-v="all">All</button>${kinds.map(k => `<button class="chip ${mk === k ? 'on' : ''}" data-act="mediaKind" data-v="${k}">${mediaIcon(k)} ${k}${k === 'Learning material' ? '' : 's'}</button>`).join('')}</div>`;
+    if (mk !== 'all') items = items.filter(r => (r.kind || 'Book') === mk);
+    if (!items.length) h += `<div class="card empty" style="margin-top:10px">Nothing here yet. Books, podcasts, courses, literature or learning material — log what you're into, what's next, and your takeaways. ＋ Add</div>`; }
   if (c.key === 'wins') {
     const ach = S.goals.filter(g => g.achieved);
     if (ach.length) h += `<div class="sect">Goals achieved</div><div class="list">${ach.map(g => `<button class="mrow" data-act="openGoal" data-id="${g.id}"><span class="ic">⛰</span><div class="tt"><div class="title">${esc(g.title)}</div><div class="meta">${fmt(g.achieved)}</div></div></button>`).join('')}</div><div class="sect">Wins</div>`;
@@ -2066,6 +2073,7 @@ const ACT = {
   /* more */
   moreGo: el => { if ($('#sheet-root').classList.contains('open')) closeSheet(); if (el.dataset.v === 'journal') { nav(() => { V.tab = 'journal'; }); return; } if (!el.dataset.v) { V.more = null; HIST.length = 0; go('more'); return; } nav(() => { V.more = el.dataset.v; V.tab = 'more'; }); },
   moreLetter: () => { S.vision.letter.opened = true; save(); nav(() => { V.more = 'vision'; V.tab = 'more'; }); },
+  mediaKind: el => { V.mediaKind = el.dataset.v; render(); },
   collAdd: el => collForm(el.dataset.v, null),
   collEdit: el => collForm(el.dataset.v, S[el.dataset.v].find(x => x.id === el.dataset.id)),
   collToDay: el => { const c = COLL[el.dataset.v], it = S[el.dataset.v].find(x => x.id === el.dataset.id); taskSheet(null, c.toDay(it)); },
@@ -2271,6 +2279,7 @@ function mergeData(d) {
     else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; } }
     else if (o.op === 'goalUnarchive') { const g = goalById(o.id); if (g && g.archived) { log({ op: o.op, id: o.id, note: g.archiveNote }); g.archived = false; g.archiveNote = ''; g.archivedOn = ''; } }
     else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
+    else if (o.op === 'recSet') { const r = S.recurring.find(x => x.id === o.id), ok = ['paused', 'start', 'end', 'perWeek', 'title', 'length']; if (r) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = r[k]; r[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
   } catch (e) { } });
   /* goalArchive: archive an old goal with a note (restorable). onlyIf = only when its replacement goal exists */
