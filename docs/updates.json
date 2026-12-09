@@ -4469,6 +4469,596 @@
      }
     ]
    }
+  },
+  {
+   "id": "2026-12-09-tri-plan-v2",
+   "auto": true,
+   "minVersion": "5.9",
+   "title": "Olympic triathlon: plan milestones",
+   "description": "Your Olympic triathlon goal now follows the new plan: 4 phases, swim milestones, bike skills, test weeks placed, race-fuel and open-water steps. Long runs of 20–30km and the 50K moved to after the July race. No session tracking added.",
+   "data": {
+    "goalPhaseSteps": [
+     {
+      "id": "g-olytri",
+      "phaseMatch": "^Phase 1",
+      "steps": [
+       {
+        "id": "olt-test1",
+        "title": "Test week (w/c 4 Jan): max nonstop swim + 100m time, 5K run, 20-min bike",
+        "why": "Gives your real starting numbers (your swim, bike and run are guesses right now). The July race-time estimate gets updated from these.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       }
+      ]
+     },
+     {
+      "id": "g-olytri",
+      "phaseMatch": "^Phase 2",
+      "steps": [
+       {
+        "id": "olt-bskill",
+        "title": "Road bike skills: quiet car park — brakes, gears, mounting, shoulder checks, one hand to drink",
+        "why": "You've never ridden a road bike. Getting basic handling right before roads keeps you safe and makes every later ride count.",
+        "source": "Bike skills progression in the Notion plan"
+       },
+       {
+        "id": "olt-punct",
+        "title": "Fix a puncture at home (practise twice)",
+        "why": "A flat on a ride or race day is a common way to lose time or get stranded. Practise at home first.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       },
+       {
+        "id": "olt-600",
+        "title": "🏁 Swim 600m nonstop — mid-March",
+        "why": "The step between 400m and 1,000m. Front crawl distance usually jumps once your breathing is relaxed.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       },
+       {
+        "id": "olt-fuel",
+        "title": "Start race-fuel practice on every ride/brick over 75 min (March)",
+        "why": "For efforts of 1–2.5 hours, 30–60g of carbs an hour is the guideline. Practising trains your stomach so race day isn't the first time.",
+        "source": "Jeukendrup 2014, Sports Med — carbohydrate intake during exercise"
+       },
+       {
+        "id": "olt-test3",
+        "title": "Test week (w/c 12 Apr): max nonstop swim, 5K run, 20-min bike",
+        "why": "Checks Build progress and updates the July estimate. It's also an easier week.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       },
+       {
+        "id": "olt-ow1500",
+        "title": "🏁 Swim 1,500m in a wetsuit in open water — by the 7 Jun test",
+        "why": "Race distance in race conditions before Ibiza. A wetsuit changes how you float, so practise in one.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       },
+       {
+        "id": "olt-test4",
+        "title": "Test week (w/c 7 Jun): open-water 1,500m, 5K run, 20-min bike",
+        "why": "The last check before Ibiza. It sets your race pacing.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       }
+      ]
+     },
+     {
+      "id": "g-olytri",
+      "phaseMatch": "^Phase 4",
+      "steps": [
+       {
+        "id": "olt-2nd",
+        "title": "If you go for it: find and book a second Olympic triathlon (Sept/Oct)",
+        "why": "Race 2 is where you use July's lessons to go faster. Book it after the July review.",
+        "source": "Triathlon Plan 2027 (Notion), built 9 Dec 2026"
+       }
+      ]
+     }
+    ],
+    "ops": [
+     {
+      "op": "goalSet",
+      "id": "g-olytri",
+      "set": {
+       "start": "2026-12-28",
+       "note": "Milestones only. Session detail lives in the Triathlon Plan 2027 page in Notion (and later the athlete app).",
+       "research": "Phases: Base (28 Dec – 21 Feb) → Build (22 Feb – 13 Jun: road bike, bricks, open water from May) → Ibiza (sea swims + runs) → Sharpen + ~2-week taper → race in late July. Test weeks w/c 4 Jan, 15 Feb, 12 Apr, 7 Jun update the race-time estimate (~2:55–3:20; realistic sub-3:15, stretch sub-3:05). Swim targets: 10 laps end Jan → ~20 laps mid-Feb → 400m early Mar → 600m mid-Mar → 1,000m mid-Apr → 1,500m pool mid-May → 1,500m wetsuit open water early June.",
+       "sources": "Triathlon Plan 2027 (Notion, 9 Dec 2026). Taper: Bosquet et al. 2007 meta-analysis (2 weeks, volume −41–60%, keep intensity). Swim frequency: 3x/week for beginners to improve (220 Triathlon, USA Triathlon). Race fuel: Jeukendrup 2014."
+      }
+     },
+     {
+      "op": "phaseRename",
+      "goal": "g-olytri",
+      "phase": "t1",
+      "name": "Phase 1 — Base (28 Dec – 21 Feb)"
+     },
+     {
+      "op": "phaseRename",
+      "goal": "g-olytri",
+      "phase": "t2",
+      "name": "Phase 2 — Build (22 Feb – 13 Jun): road bike, bricks, open water"
+     },
+     {
+      "op": "phaseRename",
+      "goal": "g-olytri",
+      "phase": "t3",
+      "name": "Phase 3 — Ibiza (15–29 Jun): sea swims + runs"
+     },
+     {
+      "op": "phaseRename",
+      "goal": "g-olytri",
+      "phase": "t4",
+      "name": "Phase 4 — Sharpen, taper + race (July)"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-a10",
+      "title": "Pick a GPS watch (GPS + swim lap counting) + budget — before 4 Jan"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-a3",
+      "title": "🏁 Swim 10 laps (~180m) nonstop — end of January"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-a4",
+      "title": "🏁 Swim ~20 laps (~360m) nonstop — by the 15 Feb test"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-a6",
+      "title": "Test week (w/c 15 Feb): max nonstop swim + 100m time, 5K run, 20-min bike"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-a5",
+      "title": "🏁 Swim 22 laps (~400m) nonstop — early March"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-b3",
+      "title": "First brick: bike then a 10–15 min run (March — gym bike → treadmill counts)"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-b1",
+      "title": "🏁 Swim 1,000m nonstop — by the 12 Apr test"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-b5",
+      "title": "Wetsuit: rent for the season (book by mid-April)"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-b7",
+      "title": "Transition practice: monthly from April, timed + filmed"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-c4",
+      "title": "🏁 Swim 1,500m nonstop in the pool — mid-May"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-c1",
+      "title": "Ibiza sea swims 4–5x: hold 1,500m + sighting practice"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-ib2",
+      "title": "Keep runs going in Ibiza (3–4 easy runs) + bodyweight strength 2x"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-c5",
+      "title": "Race rehearsal: open-water swim → 30–40km bike → 5km run in race kit, with race fuel (first week home)"
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-olytri",
+      "step": "t-c2",
+      "title": "Taper: ~2 weeks, cut volume 40–60%, keep the intensity"
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a9",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 0
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a10",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 1
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-test1",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 2
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a1",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 3
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a8",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 4
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t1-4",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 5
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a2",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 6
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a3",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 7
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-race1",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 8
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a7",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 9
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a4",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 10
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a6",
+      "to": "g-olytri",
+      "phase": "t1",
+      "at": 11
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-a5",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 0
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t2-1",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 1
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b4",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 2
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-bskill",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 3
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-punct",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 4
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-600",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 5
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b3",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 6
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-fuel",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 7
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b2",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 8
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b1",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 9
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-test3",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 10
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b5",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 11
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b7",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 12
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t2-6",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 13
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-b6",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 14
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-c4",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 15
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-ow1500",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 16
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-test4",
+      "to": "g-olytri",
+      "phase": "t2",
+      "at": 17
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-c5",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 0
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-c6",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 1
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t4-3",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 2
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-c2",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 3
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-c3",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 4
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "t-d1",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 5
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-olytri",
+      "step": "olt-2nd",
+      "to": "g-olytri",
+      "phase": "t4",
+      "at": 6
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-compete",
+      "step": "g-compete-27-1",
+      "title": "Set your 2027 training week by 1 Jan: 4 weights + 3 swims + 3 runs + 1–2 bikes (full plan in Notion)"
+     },
+     {
+      "op": "stepMove",
+      "goal": "g-longrun",
+      "step": "g-lr-2",
+      "to": "g-longrun",
+      "phase": "g-lr-p2",
+      "at": 0
+     },
+     {
+      "op": "stepEdit",
+      "goal": "g-longrun",
+      "step": "g-lr-2",
+      "title": "Long run back up: 20km → 25km → 30km, after the July triathlon"
+     },
+     {
+      "op": "phaseRename",
+      "goal": "g-longrun",
+      "phase": "g-lr-p2",
+      "name": "Do them (after the July triathlon)"
+     },
+     {
+      "op": "goalSet",
+      "id": "g-longrun",
+      "set": {
+       "note": "Long runs of 20–30km and the 50K come after the July triathlon, so they don't clash with triathlon training."
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "olt-tw1",
+      "title": "Test week: max nonstop swim + 100m time, 5K run, 20-min bike",
+      "date": "2027-01-04",
+      "tag": "T",
+      "slot": "any",
+      "time": "",
+      "length": "",
+      "priority": false,
+      "goalId": "g-olytri",
+      "stepId": "olt-test1",
+      "note": "Placed by Claude — move it when your rota's in.",
+      "app": ""
+     },
+     {
+      "id": "olt-tw2",
+      "title": "Test week: max nonstop swim + 100m time, 5K run, 20-min bike",
+      "date": "2027-02-15",
+      "tag": "T",
+      "slot": "any",
+      "time": "",
+      "length": "",
+      "priority": false,
+      "goalId": "g-olytri",
+      "stepId": "t-a6",
+      "note": "Placed by Claude — move it when your rota's in.",
+      "app": ""
+     },
+     {
+      "id": "olt-tw3",
+      "title": "Test week: max nonstop swim, 5K run, 20-min bike",
+      "date": "2027-04-12",
+      "tag": "T",
+      "slot": "any",
+      "time": "",
+      "length": "",
+      "priority": false,
+      "goalId": "g-olytri",
+      "stepId": "olt-test3",
+      "note": "Placed by Claude — move it when your rota's in.",
+      "app": ""
+     },
+     {
+      "id": "olt-tw4",
+      "title": "Test week: open-water 1,500m, 5K run, 20-min bike",
+      "date": "2027-06-07",
+      "tag": "T",
+      "slot": "any",
+      "time": "",
+      "length": "",
+      "priority": false,
+      "goalId": "g-olytri",
+      "stepId": "olt-test4",
+      "note": "Placed by Claude — move it when your rota's in.",
+      "app": ""
+     }
+    ]
+   }
   }
  ]
 }
