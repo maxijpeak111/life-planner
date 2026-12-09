@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.5';
+const VERSION = '6.6';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -763,17 +763,42 @@ function mainList() {
   const multi = act.filter(g => g.pillars.length > 1).length;
   let h = `<div class="chips scroll fchips"><button class="chip sm ${G.p === 'all' ? 'on' : ''}" data-act="goalP" data-v="all">All</button>${S.pillars.map(p => `<button class="chip sm ${G.p === p.id ? 'on' : ''}" data-act="goalP" data-v="${p.id}">${p.icon} ${esc(p.name)}</button>`).join('')}</div>`;
   h += `<div class="sect"><span class="grow">Your goals</span><button data-act="reorderT">${ro ? 'Done' : '↕ Reorder'}</button></div>${ro ? '<p class="small muted" style="margin:0 2px 6px">Move goals up or down. Set 🔥 Priority or Later on a goal’s page.</p>' : ''}`;
-  h += main.map(g => mainCard(g, ro, main)).join('') || '<div class="card empty">No main goals here yet.</div>';
+  if (G.p !== 'all' && main.length === 1 && !ro && routeHeads(main[0]).length > 1) { const E = main[0]; h += `<button class="card rhead1" data-act="mainOpen" data-id="${E.id}"><span class="rc-name">${E.isEnd || E.horizon === 'long' ? '⛰ ' : ''}${esc(E.title.split(/ — |: /)[0])}</span><span class="rc-pct">${pctLine(E)} ›</span></button>` + routeCards(E); }
+  else h += main.map(g => mainCard(g, ro, main)).join('') || '<div class="card empty">No main goals here yet.</div>';
   if (gen.length) h += `<div class="sect">General goals</div>` + gen.map(g => mainCard(g, ro, gen)).join('');
   if (multi && G.p === 'all') h += `<button class="card tidy" data-act="tidyAreas">🧹 ${multi} goal${multi > 1 ? 's are' : ' is'} in more than one life area — tidy them</button>`;
   const n = S.goals.filter(g => g.archived || g.achieved).length; h += `<button class="btn full" style="margin-top:16px" data-act="goalArchived">Achieved & archived (${n})</button>`;
   return h;
 }
+/* v6.6 (Maxi, 9 Dec): an end goal opens on its smaller goals as cards (routes), each with where you are + next step; tap a card for that route's ladder. Fewer taps, no "Financial freedom → Financial freedom". */
+function pctLine(E) { const n = routeHeads(E).filter(H => !H.achieved).length; return `${rollPct(E)}% of the way · ${n} route${n === 1 ? '' : 's'}.`; }
+function routeHeads(E) { return S.goals.filter(k => !k.archived && k.feeds.includes(E.id) && !k.isEnd && !k.pinMain).sort((a, b) => (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
+function routeInfo(H, E) { const tg = trackGoals(H, E.id).filter(x => !x.pinMain), live = tg.filter(g => !g.achieved).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || (a.start || goalDate(a) || '9999').localeCompare(b.start || goalDate(b) || '9999'));
+  const cur = live.find(g => !isWaiting(g) && rollPct(g) < 100) || live[0], st = cur && allSteps(cur).find(x => x.status !== 'done'), t = st && stepTask(st.id);
+  return { tg, cur, st, t: t && t.status === 'open' ? t : null, done: H.achieved || (live.length === 0 && tg.length > 0) }; }
+function routeCards(E) {
+  const heads = routeHeads(E), mo = { month: 'short', year: 'numeric' };
+  const live = heads.filter(H => !H.achieved), fin = heads.filter(H => H.achieved);
+  let h = `<div class="rcards">` + live.map(H => { const ri = routeInfo(H, E), wait = ri.cur && isWaiting(ri.cur), pct = rollPct(H);
+    const when = H.deadline ? 'by ' + whenTxt(H, 'deadline', mo) : H.start ? 'from ' + whenTxt(H, 'start', mo) : '';
+    const nxt = ri.t ? `<div class="rc-next plc">📅 ${fmt(ri.t.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(ri.st.title)}</div>` : ri.st ? `<div class="rc-next">Next: ${esc(ri.st.title)}</div>` : ri.cur && !allSteps(ri.cur).length ? `<div class="rc-next warn">⚠ No steps yet</div>` : '';
+    return `<button class="card rcard${wait ? ' later' : ''}" data-act="routeOpen" data-e="${E.id}" data-v="${H.id}"><div class="rc-top"><span class="rc-name">${esc(trackName(H))}</span><span class="rc-pct">${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div><div class="rc-meta">${[ri.cur && ri.cur.id !== H.id ? '📍 ' + esc(ri.cur.title.split(/ — |: /)[0]) : '', wait ? '⏳ starts ' + whenTxt(ri.cur, 'start', mo) : when, ri.tg.length > 1 ? ri.tg.length + ' goals' : ''].filter(Boolean).join(' · ')}</div>${wait ? '' : nxt}</button>`; }).join('');
+  const own = allSteps(E).filter(x => x.status !== 'done');
+  if (own.length) h += `<button class="card rcard own" data-act="openGoal" data-id="${E.id}"><div class="rc-top"><span class="rc-name">⛰ ${esc(E.title.split(/ — |: /)[0])} itself</span><span class="rc-pct">${own.length} step${own.length > 1 ? 's' : ''} left</span></div><div class="rc-next">Next: ${esc(own[0].title)}</div></button>`;
+  h += `</div>`;
+  if (fin.length) h += `<details class="grp"><summary>🏆 Finished routes <span class="muted">(${fin.length})</span></summary><div class="list">${fin.map(H => `<button class="mrow" data-act="openGoal" data-id="${H.id}"><div class="tt"><div class="title">${esc(H.title)}</div><div class="meta">Achieved ${fmt(H.achieved)}</div></div><span class="chev">›</span></button>`).join('')}</div></details>`;
+  return h;
+}
 function mainGoalView(E) {
   const mo = { month: 'short', year: 'numeric' }, why = (E.why || '').split(/(?<=[.!?])\s/)[0].replace(/^In your words:\s*/i, '');
   let h = `<button class="back" data-act="mainClose">‹ Goals</button><h3 class="mgtitle" data-act="goalRename" data-id="${E.id}">${E.isEnd || E.horizon === 'long' ? '⛰ ' : ''}${esc(E.title.split(/ — |: /)[0])} <span class="ren">✎</span></h3>`;
-  const heads = S.goals.filter(k => !k.archived && k.feeds.includes(E.id) && !k.isEnd && !k.pinMain).sort((a, b) => (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999'));
+  const heads = routeHeads(E);
   V.aTrk = V.aTrk || {}; const H = heads.find(x => x.id === V.aTrk[E.id]) || heads[0];
+  if (heads.length > 1 && V.routeOpen !== E.id) { h += `<p class="small muted" style="margin:2px 2px 10px">${pctLine(E)} Tap a route to see its ladder.</p>` + routeCards(E);
+    const pinnedC = S.goals.filter(k => !k.archived && !k.achieved && k.feeds.includes(E.id) && k.pinMain); if (pinnedC.length) h += `<div class="small muted" style="margin-top:10px">Also builds this: ${pinnedC.map(x => `<button class="lnk" data-act="mainOpen" data-id="${x.id}">${esc(x.title.split(/ — |: /)[0])}</button>`).join(', ')}</div>`;
+    const alsoC = E.feeds.map(goalById).filter(x => x && !x.archived); if (alsoC.length) h += `<div class="small muted" style="margin-top:10px">Also helps: ${alsoC.map(x => esc(x.title.split(/ — |: /)[0])).join(', ')}</div>`;
+    return h; }
+  if (heads.length > 1) h = h.replace('data-act="mainClose">‹ Goals</button>', `data-act="routeBack">‹ All routes</button>`);
   if (heads.length > 1) h += `<div class="trkrow"><div class="chips scroll">${heads.map(x => `<button class="chip ${x.id === H.id ? 'on' : ''}" data-act="aTrk" data-e="${E.id}" data-v="${x.id}">${esc(trackName(x))}</button>`).join('')}</div><button class="trkren" data-act="trkRename" data-id="${H.id}" aria-label="Rename route">✎</button></div>`;
   const tg = H ? trackGoals(H, E.id).filter(x => !x.pinMain) : [], live = tg.filter(g => !g.achieved).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || (a.start || goalDate(a) || '9999').localeCompare(b.start || goalDate(b) || '9999')), done = tg.filter(g => g.achieved);
   const curG = live.find(g => !isWaiting(g) && rollPct(g) < 100) || E;
@@ -1918,7 +1943,9 @@ const ACT = {
   shareClaude: () => { const txt = claudeSummary(); openSheet(`<h3>Share your plan with Claude</h3><p class="small muted">Copied. Paste it into your chat with Claude so it sees exactly what's in your app — your goals, steps and the next 8 weeks — before changing anything. It stays between you and Claude.</p><textarea rows="10" readonly>${esc(txt)}</textarea>`); try { navigator.clipboard.writeText(txt).catch(() => { }); } catch (e) { } },
   gpMain: el => goalPicker(el.dataset.v || today(), 'main:' + el.dataset.g),
   mainOpen: el => { nav(() => { V.goals.main = el.dataset.id; V.goals.id = null; V.tab = 'goals'; }); window.scrollTo(0, 0); },
-  mainClose: () => { V.goals.main = ''; render(); window.scrollTo(0, 0); },
+  mainClose: () => { V.goals.main = ''; V.routeOpen = ''; render(); window.scrollTo(0, 0); },
+  routeOpen: el => { nav(() => { V.aTrk = V.aTrk || {}; V.aTrk[el.dataset.e] = el.dataset.v; V.goals.main = el.dataset.e; V.routeOpen = el.dataset.e; V.goals.id = null; V.tab = 'goals'; V.rungOpen = ''; }); window.scrollTo(0, 0); },
+  routeBack: () => { V.routeOpen = ''; render(); window.scrollTo(0, 0); },
   reorderT: () => { V.reorder = !V.reorder; render(); },
   gOrd: el => { const act = activeGoals(), G = V.goals, inP = g => G.p === 'all' || g.pillars.includes(G.p) || goalTree(g).some(x => x.pillars.includes(G.p)), g0 = goalById(el.dataset.id); if (!g0) return;
     const grp = ordered(act.filter(isMain(g0) ? isMain : isGeneral).filter(inP)), i = grp.indexOf(g0), j = i + (+el.dataset.v); if (j < 0 || j >= grp.length) return; [grp[i], grp[j]] = [grp[j], grp[i]];

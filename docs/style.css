@@ -614,3 +614,16 @@ html.dark .nostep{color:#F5C27A}
 .mcell{aspect-ratio:auto;min-height:62px;min-width:0;overflow:hidden}
 .mcell .ficons{display:flex;gap:1px;justify-content:center;flex-wrap:wrap;line-height:1;margin-top:2px;min-height:12px}
 .mcell .flag{font-size:10px}
+
+.rcards{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.rcard{display:block;width:100%;text-align:left;padding:12px 14px}
+.rcard .rc-top,.rhead1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rc-name{font-weight:700;font-size:16px}
+.rc-pct{font-size:13px;color:var(--muted);white-space:nowrap}
+.rcard .bar{margin:8px 0 6px}
+.rc-meta{font-size:13px;color:var(--muted)}
+.rc-next{font-size:13px;margin-top:6px}
+.rc-next.warn{color:var(--coral,#d9654a)}
+.rcard.later{opacity:.7}
+.rcard.own{border-style:dashed}
+.rhead1{width:100%;text-align:left;padding:12px 14px;margin:4px 0 10px}
