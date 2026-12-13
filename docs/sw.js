@@ -1,8 +1,8 @@
 /* Network-first, skipping the browser's HTTP cache so a new release shows on the next open.
    Network-first: updates arrive immediately when online, cached copy when offline.
    This file never touches the planner's saved data (that lives in localStorage). */
-const CACHE = 'life-planner-v64';
-const CORE = ['./', './index.html', './style.css?v=64', './app.js?v=64', './manifest.webmanifest', './icon-180.png'];
+const CACHE = 'life-planner-v65';
+const CORE = ['./', './index.html', './style.css?v=65', './app.js?v=65', './manifest.webmanifest', './icon-180.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
