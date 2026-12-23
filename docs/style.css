@@ -627,3 +627,9 @@ html.dark .nostep{color:#F5C27A}
 .rcard.later{opacity:.7}
 .rcard.own{border-style:dashed}
 .rhead1{width:100%;text-align:left;padding:12px 14px;margin:4px 0 10px}
+
+/* v6.8 the year's targets */
+.tier27{font-size:13px;font-weight:600;color:var(--text);margin:12px 2px 6px;display:flex;align-items:center;gap:7px}
+.tier27::before{content:'';width:9px;height:9px;border-radius:50%;background:#D9534F}
+.tier27.t-important::before{background:#E0A526}.tier27.t-lighter::before{background:#4E9F6D}
+.later27{margin-top:18px}

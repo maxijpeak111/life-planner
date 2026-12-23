@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.7';
+const VERSION = '6.8';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -747,7 +747,7 @@ function areaGoals(pid) { return activeGoals().filter(g => pid === 'none' ? !g.p
 function isMain(g) { const top = g.isEnd || !g.feeds.some(id => { const x = goalById(id); return x && !x.archived && !x.achieved; }); return !!g.pinMain || (top && (g.isEnd || g.horizon === 'long' || feeders(g).length > 0)); }
 function isGeneral(g) { return !isMain(g) && !g.feeds.some(id => { const x = goalById(id); return x && !x.archived && !x.achieved; }); }
 function goalTree(E) { const out = [], seen = new Set([E.id]); const walk = x => S.goals.filter(k => !k.archived && k.feeds.includes(x.id) && !k.isEnd && !k.pinMain && !seen.has(k.id)).forEach(k => { seen.add(k.id); out.push(k); walk(k); }); walk(E); return out; }
-function ordered(list) { const pr = g => g.prio === 'high' ? 0 : g.prio === 'later' ? 2 : 1, ix = g => { const i = (S.goalOrder || []).indexOf(g.id); return i < 0 ? 999 : i; };
+function ordered(list) { const pr = g => g.y27 ? -1 : g.prio === 'high' ? 0 : g.prio === 'later' ? 2 : 1, ix = g => { if (g.y27) return g.y27; const i = (S.goalOrder || []).indexOf(g.id); return i < 0 ? 999 : i; };
   return list.slice().sort((a, b) => pr(a) - pr(b) || ix(a) - ix(b) || (goalDate(a) || '9999').localeCompare(goalDate(b) || '9999')); }
 function mainCard(g, reorder, list) {
   const tr = goalTree(g).filter(x => !x.achieved), cur = tr.filter(x => !isWaiting(x) && rollPct(x) < 100).sort((a, b) => HZO[a.horizon] - HZO[b.horizon] || (a.start || goalDate(a) || '9999').localeCompare(b.start || goalDate(b) || '9999'))[0];
@@ -762,6 +762,17 @@ function mainList() {
   const main = ordered(act.filter(isMain).filter(inP)), gen = ordered(act.filter(isGeneral).filter(inP)), ro = !!V.reorder;
   const multi = act.filter(g => g.pillars.length > 1).length;
   let h = `<div class="chips scroll fchips"><button class="chip sm ${G.p === 'all' ? 'on' : ''}" data-act="goalP" data-v="all">All</button>${S.pillars.map(p => `<button class="chip sm ${G.p === p.id ? 'on' : ''}" data-act="goalP" data-v="${p.id}">${p.icon} ${esc(p.name)}</button>`).join('')}</div>`;
+  /* v6.8 (Maxi, 23 Dec): the year's targets (g.y27 = order, g.tier27) come first and match his Notion 2027 page; g.also27 = other plans this year; everything later is folded below. */
+  const yr = ordered(act.filter(g => g.y27).filter(inP));
+  if (yr.length && !ro) {
+    const TN = { core: 'Core', important: 'Important', lighter: 'Lighter' }; let tier = '';
+    h += `<div class="sect"><span class="grow">🏔️ 2027</span><span>${yr.length} target${yr.length > 1 ? 's' : ''}</span></div>`;
+    yr.forEach(g => { if (g.tier27 && g.tier27 !== tier) { tier = g.tier27; h += `<div class="tier27 t-${tier}">${TN[tier] || ''}</div>`; } h += mainCard(g, false, yr); });
+    const other = ordered(act.filter(g => !g.y27 && (g.also27 || isMain(g) || isGeneral(g))).filter(inP)), soon = other.filter(g => g.also27), later = other.filter(g => !g.also27);
+    if (soon.length) h += `<div class="sect">Also this year</div>` + soon.map(g => mainCard(g, false, soon)).join('');
+    if (later.length) h += `<details class="grp later27"><summary>Beyond 2027 <span class="muted">(${later.length})</span></summary><p class="small muted" style="margin:4px 2px 8px">Waiting. Your 2027 targets build towards these.</p>${later.map(g => mainCard(g, false, later)).join('')}<button class="btn full" data-act="reorderT">↕ Reorder all goals</button></details>`;
+    const nA = S.goals.filter(g => g.archived || g.achieved).length; return h + `<button class="btn full" style="margin-top:16px" data-act="goalArchived">Achieved & archived (${nA})</button>`;
+  }
   h += `<div class="sect"><span class="grow">Your goals</span><button data-act="reorderT">${ro ? 'Done' : '↕ Reorder'}</button></div>${ro ? '<p class="small muted" style="margin:0 2px 6px">Move goals up or down. Set 🔥 Priority or Later on a goal’s page.</p>' : ''}`;
   if (G.p !== 'all' && main.length === 1 && !ro && routeHeads(main[0]).length > 1) { const E = main[0]; h += `<button class="card rhead1" data-act="mainOpen" data-id="${E.id}"><span class="rc-name">${E.isEnd || E.horizon === 'long' ? '⛰ ' : ''}${esc(E.title.split(/ — |: /)[0])}</span><span class="rc-pct">${pctLine(E)} ›</span></button>` + routeCards(E); }
   else h += main.map(g => mainCard(g, ro, main)).join('') || '<div class="card empty">No main goals here yet.</div>';
@@ -2305,7 +2316,7 @@ function mergeData(d) {
     else if (o.op === 'phaseRename') { const g = goalById(o.goal), ph = g && g.phases.find(x => x.id === o.phase); if (ph) { log({ op: o.op, goal: o.goal, phase: o.phase, was: ph.name }); ph.name = o.name; } }
     else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; if (o.active != null) h.active = !!o.active; } }
     else if (o.op === 'goalUnarchive') { const g = goalById(o.id); if (g && g.archived) { log({ op: o.op, id: o.id, note: g.archiveNote }); g.archived = false; g.archiveNote = ''; g.archivedOn = ''; } }
-    else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
+    else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title', 'y27', 'tier27', 'also27']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recSet') { const r = S.recurring.find(x => x.id === o.id), ok = ['paused', 'start', 'end', 'perWeek', 'title', 'length']; if (r) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = r[k]; r[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
   } catch (e) { } });
