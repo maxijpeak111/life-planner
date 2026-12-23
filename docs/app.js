@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '7.0';
+const VERSION = '7.1';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -492,6 +492,11 @@ function smokeLine(t) {
     : (() => { const n = Math.round((pd(quit) - pd(t)) / 864e5); return `Starts ${fmt(quit, { day: 'numeric', month: 'short' })} · ${n} day${n === 1 ? '' : 's'} to go`; })();
   return `<button class="smline" data-act="smokeSheet" data-v="${t}"><span>🚭 Smoke-free</span><span class="muted">${txt}</span></button>`;
 }
+/* v7.1: a habit can hold its own routines (h.routines = [{ name, items: [[move, time, cue]] }], sent privately); tap its name to see the moves */
+function routineSheet(h, d, i) {
+  const r = h.routines[i] || h.routines[0], on = habitDone(h.id, d);
+  openSheet(`<h3>${esc(h.name)}</h3>${h.routines.length > 1 ? `<div class="chips">${h.routines.map((x, k) => `<button class="chip ${x === r ? 'on' : ''}" data-act="habitRoutine" data-id="${h.id}" data-v="${d}" data-i="${k}">${esc(x.name)}</button>`).join('')}</div>` : ''}${r.note ? `<p class="small muted">${esc(r.note)}</p>` : ''}<ol class="rlist">${r.items.map(m => `<li><div class="rt"><b>${esc(m[0])}</b>${m[1] ? `<span>${esc(m[1])}</span>` : ''}</div>${m[2] ? `<div class="small muted">${esc(m[2])}</div>` : ''}</li>`).join('')}</ol><div class="row-btns"><button class="btn primary full" data-act="routineDone" data-id="${h.id}" data-v="${d}">${on ? 'Done today ✓ (tap to undo)' : 'Done ✓'}</button></div>`);
+}
 function habitTile(t) {
   const hs = activeHabits();
   if (!hs.length) return `<div class="sect">Habits</div><button class="card empty" style="width:100%" data-act="moreGo" data-v="habits">Add your daily habits</button>`;
@@ -501,7 +506,7 @@ function habitTile(t) {
   if (closed) return head;
   const row = list => list.map(h => {
     const on = habitDone(h.id, t), n = streak(h.id);
-    return `<div class="hrow2"><button class="hc ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${t}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(h.name)}">${on ? '✓' : ''}</button><span class="hn">${esc(h.name)}</span><span class="hd">${days.map(d => `<i class="${habitDone(h.id, d) ? 'on' : ''}"></i>`).join('')}</span><span class="hs ${n ? '' : 'none'}">${n ? '🔥 ' + n : '–'}</span></div>`; }).join('');
+    return `<div class="hrow2"><button class="hc ${on ? 'on' : ''}" data-act="toggleHabit" data-id="${h.id}" data-v="${t}" aria-label="${on ? 'Untick' : 'Tick'} ${esc(h.name)}">${on ? '✓' : ''}</button>${(h.routines || []).length ? `<button class="hn hnr" data-act="habitRoutine" data-id="${h.id}" data-v="${t}">${esc(h.name)} <span class="muted">›</span></button>` : `<span class="hn">${esc(h.name)}</span>`}<span class="hd">${days.map(d => `<i class="${habitDone(h.id, d) ? 'on' : ''}"></i>`).join('')}</span><span class="hs ${n ? '' : 'none'}">${n ? '🔥 ' + n : '–'}</span></div>`; }).join('');
   const order = [['am', '🌅 Morning'], ['any', '☀️ Through the day'], ['pm', '☀️ Through the day'], ['eve', '🌙 Evening']], groups = {};
   hs.forEach(h => { const k = habitSlot(h) === 'pm' ? 'any' : habitSlot(h); (groups[k] = groups[k] || []).push(h); });
   const keys = ['am', 'any', 'eve'].filter(k => groups[k]);
@@ -2011,6 +2016,8 @@ const ACT = {
     }
   },
   togglePri: el => { const t = S.tasks.find(x => x.id === el.dataset.id); if (t) { t.priority = !t.priority; save(); render(); } },
+  habitRoutine: el => { const h = S.habits.find(x => x.id === el.dataset.id); if (h && (h.routines || []).length) routineSheet(h, el.dataset.v, +(el.dataset.i || 0)); },
+  routineDone: el => { const d = el.dataset.v, id = el.dataset.id; S.habitLog[d] = S.habitLog[d] || {}; S.habitLog[d][id] = !S.habitLog[d][id]; save(); closeSheet(); render(); },
   toggleHabit: el => { const d = el.dataset.v, id = el.dataset.id; S.habitLog[d] = S.habitLog[d] || {}; S.habitLog[d][id] = !S.habitLog[d][id]; save(); render(); if ($('#hb_sheet')) ACT.habitSheet({ dataset: { v: d } }); },
   capture: () => {
     openSheet(`<h3>Quick capture</h3><textarea id="cap_text" rows="3" placeholder="An idea or plan with no date yet"></textarea><div class="chips" style="margin-top:10px" id="cap_type">${Object.entries(INBOX_T).map(([k, l], i) => `<button class="chip ${i === 0 ? 'on' : ''}" data-act="capType" data-v="${k}">${l}</button>`).join('')}</div><div class="row-btns"><button class="btn primary" data-act="capSave">Save</button></div>`);
@@ -2322,7 +2329,8 @@ function mergeData(d) {
     else if (o.op === 'goalFeeds') { const g = goalById(o.id); if (g) { log({ op: o.op, id: o.id, was: g.feeds.slice() }); g.feeds = (o.feeds || []).filter(f => goalById(f)); } }
     else if (o.op === 'stepEdit') { const [, , st] = stepAt(o.goal, o.step); if (st) { log({ op: o.op, goal: o.goal, step: o.step, was: { title: st.title, note: st.note } }); if (o.title) st.title = o.title; if (o.note != null) st.note = o.note; } }
     else if (o.op === 'phaseRename') { const g = goalById(o.goal), ph = g && g.phases.find(x => x.id === o.phase); if (ph) { log({ op: o.op, goal: o.goal, phase: o.phase, was: ph.name }); ph.name = o.name; } }
-    else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; if (o.active != null) h.active = !!o.active; } }
+    else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; if (o.active != null) h.active = !!o.active; if (Array.isArray(o.routines)) h.routines = o.routines; } }
+    else if (o.op === 'taskEdit') { const t = T(o.id); if (t && t.status === 'open') { log({ op: o.op, id: o.id, was: { title: t.title, note: t.note } }); if (o.title) t.title = o.title; if (o.note != null) t.note = o.note; } }
     else if (o.op === 'goalUnarchive') { const g = goalById(o.id); if (g && g.archived) { log({ op: o.op, id: o.id, note: g.archiveNote }); g.archived = false; g.archiveNote = ''; g.archivedOn = ''; } }
     else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title', 'y27', 'tier27', 'also27', 'short27']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recSet') { const r = S.recurring.find(x => x.id === o.id), ok = ['paused', 'start', 'end', 'perWeek', 'title', 'length']; if (r) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = r[k]; r[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
