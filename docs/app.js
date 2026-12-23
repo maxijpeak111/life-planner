@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.8';
+const VERSION = '6.9';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -583,6 +583,11 @@ function scoreBoard(t) {
   const mtn = `<svg class="mtn" viewBox="0 0 340 120" preserveAspectRatio="none" aria-hidden="true"><path class="mt-b" d="M0 120 L0 78 L46 52 L92 74 L150 36 L206 66 L252 40 L300 62 L340 48 L340 120Z"/><path class="mt-f" d="M0 120 L0 104 L70 92 L118 100 L170 72 L210 82 L292 14 L340 70 L340 120Z"/><path class="mt-s" d="M292 14 L276 34 L286 30 L292 38 L300 30 L308 36Z"/><path class="mt-tr" d="${trail}" fill="none"/><path class="mt-done" d="${trail}" fill="none" pathLength="100" stroke-dasharray="${pct} 100"/><path class="mt-flag" d="M292 14 V2 L304 6 L292 10"/><circle class="mt-me" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5.5"/></svg>`;
   return `<div class="climb"><div class="sboard">${tile(hd, hs.length, 'habits', 'data-act="moreGo" data-v="habits"')}${tile(td, ts.length, 'tasks', `data-act="calDay" data-v="${t}"`)}${gs.length ? tile(gd, gs.length, '🎯 goal steps', `data-act="calDay" data-v="${t}"`) : ''}</div>${g ? mtn : ''}${g ? `<div class="climbcap"><button class="cg" data-act="openGoal" data-id="${g.id}">⛰ <b>${esc(g.title.split(/ — |: /)[0])}</b> · ${pct}% of the way</button>${n > 1 ? `<button class="cn" data-act="climbNext" aria-label="Next end goal">›</button>` : ''}</div>` : ''}</div>`;
 }
+/* v6.9 (Maxi chose "all nine tiles", 23 Dec): the year's targets on Today, name + progress; tap opens the target in Goals. */
+function targetTiles() {
+  const ts = S.goals.filter(g => g.y27 && !g.archived).sort((a, b) => a.y27 - b.y27); if (!ts.length) return '';
+  return `<div class="sect"><span class="grow">2027 targets</span><button data-act="tab" data-v="goals">See all ›</button></div><div class="tg27">${ts.map(g => { const n = g.achieved ? 100 : rollPct(g), nm = g.short27 || trackName(g); return `<button class="tt27${g.achieved ? ' won' : ''}" data-act="${g.achieved ? 'openGoal' : 'mainOpen'}" data-id="${g.id}" aria-label="${esc(nm)}, ${n}%"><span class="n">${esc(nm)}</span><span class="v">${g.achieved ? '✓' : n + '%'}</span><span class="mcb"><i style="width:${n}%"></i></span></button>`; }).join('')}</div>`;
+}
 function renderToday() {
   const t = today(), ph = phase(), sh = shiftText(t);
   const upd = PENDING.length ? `<button class="nudge" data-act="reviewUpdates"><span><b>${PENDING.length} update${PENDING.length > 1 ? 's' : ''} from Claude</b> ready to add</span><span class="go">View ›</span></button>` : '';
@@ -593,6 +598,7 @@ function renderToday() {
 <p class="qline">${esc(dayQuote(t))}${S.vision.banner ? `<span class="qban"> · ${esc(S.vision.banner)}</span>` : ''}</p>
 ${upd}
 ${scoreBoard(t)}
+${targetTiles()}
 ${habitTile(t)}
 ${whyLines(t)}
 ${smokeLine(t)}
@@ -2316,7 +2322,7 @@ function mergeData(d) {
     else if (o.op === 'phaseRename') { const g = goalById(o.goal), ph = g && g.phases.find(x => x.id === o.phase); if (ph) { log({ op: o.op, goal: o.goal, phase: o.phase, was: ph.name }); ph.name = o.name; } }
     else if (o.op === 'habitEdit') { const h = S.habits.find(x => x.id === o.id); if (h) { log({ op: o.op, id: o.id, was: { slot: h.slot, name: h.name } }); if (o.slot != null) h.slot = o.slot; if (o.name) h.name = o.name; if (o.active != null) h.active = !!o.active; } }
     else if (o.op === 'goalUnarchive') { const g = goalById(o.id); if (g && g.archived) { log({ op: o.op, id: o.id, note: g.archiveNote }); g.archived = false; g.archiveNote = ''; g.archivedOn = ''; } }
-    else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title', 'y27', 'tier27', 'also27']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
+    else if (o.op === 'goalSet') { const g = goalById(o.id), ok = ['pinMain', 'prio', 'trackName', 'isEnd', 'note', 'why', 'research', 'sources', 'horizon', 'start', 'deadline', 'startLabel', 'deadlineLabel', 'title', 'y27', 'tier27', 'also27', 'short27']; if (g) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = g[k]; g[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recSet') { const r = S.recurring.find(x => x.id === o.id), ok = ['paused', 'start', 'end', 'perWeek', 'title', 'length']; if (r) { const was = {}; Object.keys(o.set || {}).filter(k => ok.includes(k)).forEach(k => { was[k] = r[k]; r[k] = o.set[k]; }); log({ op: o.op, id: o.id, was }); } }
     else if (o.op === 'recPause') { const r = S.recurring.find(x => x.id === o.id); if (r) { log({ op: o.op, id: o.id }); r.paused = true; } }
   } catch (e) { } });

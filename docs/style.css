@@ -633,3 +633,10 @@ html.dark .nostep{color:#F5C27A}
 .tier27::before{content:'';width:9px;height:9px;border-radius:50%;background:#D9534F}
 .tier27.t-important::before{background:#E0A526}.tier27.t-lighter::before{background:#4E9F6D}
 .later27{margin-top:18px}
+/* v6.9 target tiles on Today */
+.tg27{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tt27{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px;text-align:left;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;min-width:0}
+.tt27 .n{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt27 .v{font-size:11px;color:var(--muted)}
+.tt27 .mcb{display:block;flex:0 0 100%}
+.tt27.won{border-color:#1D9E75}
