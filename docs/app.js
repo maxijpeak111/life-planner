@@ -4,7 +4,7 @@
 const KEY = 'lifeplanner.data';
 const SNAP_KEY = 'lifeplanner.data.daily';
 const SCHEMA = 1;
-const VERSION = '6.9';
+const VERSION = '7.0';
 
 const TAGS = ['T', 'S', 'B', 'P'];
 const TAGN = { T: 'Training', S: 'Study', B: 'Business', P: 'Personal' };
@@ -480,7 +480,7 @@ function whyLines(t) {
     txt = `Today moves <b>${sh(g0)}</b> forward${goals.length > 1 ? ` and ${goals.length - 1} other goal${goals.length > 2 ? 's' : ''}` : ''} — ${a.id === g0.id && !b ? `one step closer to it` : `one step closer to <b>${sh(a)}</b>`}${b ? `, and closer still to <b>${sh(b)}</b>` : ''}.`;
     const why = (a.why || g0.why || '').split(/(?<=[.!?])\s/)[0]; if (why) txt += ` ${esc(why.replace(/^In your words:\s*/i, ''))}`;
   } else {
-    const c = goalById(climbId()); txt = c ? `Nothing from your goals is on today. Even one small step towards <b>${sh(c)}</b> keeps the climb going — the days you don't feel like it count double.` : 'A blank page today. Decide one thing that moves your life forward, and do it.';
+    const c = goalById(climbId()), yc = yearClimb(); txt = yc || c ? `Nothing from your goals is on today. Even one small step towards <b>${yc ? 'your 2027 targets' : sh(c)}</b> keeps the climb going — the days you don't feel like it count double.` : 'A blank page today. Decide one thing that moves your life forward, and do it.';
   }
   const own = S.vision.quotes || [], useOwn = own.length && n % 3 === 0, q = useOwn ? ['you', own[n % own.length]] : WISE[n % WISE.length];
   txt += ` ${useOwn ? 'Remember what you wrote' : 'Remember what ' + q[0] + ' said'}: <i>“${esc(q[1])}”</i>`;
@@ -574,14 +574,16 @@ function climbGoals() { const act = activeGoals(), top = act.filter(isEndGoal).f
 function climbId() { let id = ''; try { id = localStorage.getItem('lifeplanner.ui.climb') || ''; } catch (e) { } const l = climbGoals(); return l.some(x => x.id === id) ? id : (l[0] ? l[0].id : ''); }
 function trailAt(pts, f) { const seg = []; let tot = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); tot += d; }
   let L = tot * Math.max(0, Math.min(1, f)); for (let i = 0; i < seg.length; i++) { if (L <= seg[i]) { const k = seg[i] ? L / seg[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; } L -= seg[i]; } return pts[pts.length - 1]; }
+/* v7.0 (Maxi, 23 Dec): the mountain climbs all the year's targets together: average progress of the g.y27 goals */
+function yearClimb() { const ts = S.goals.filter(g => g.y27 && !g.archived); return ts.length ? { n: ts.length, pct: Math.round(ts.reduce((a, g) => a + (g.achieved ? 100 : rollPct(g)), 0) / ts.length) } : null; }
 function scoreBoard(t) {
   const hs = activeHabits(), hd = hs.filter(h => habitDone(h.id, t)).length, ts = dayTasks(t), td = ts.filter(x => x.status === 'done').length, gs = ts.filter(x => x.goalId), gd = gs.filter(x => x.status === 'done').length;
   const tile = (n, of, l, act) => `<button class="sbt ${of && n >= of ? 'full' : ''}" ${act}><b>${n}<span>/${of}</span></b><i>${l}</i></button>`;
-  const g = goalById(climbId()), pct = g ? rollPct(g) : 0, n = climbGoals().length;
+  const yc = yearClimb(), g = yc ? null : goalById(climbId()), pct = yc ? yc.pct : g ? rollPct(g) : 0, n = climbGoals().length;
   const pts = [[14, 112], [70, 100], [112, 106], [160, 80], [196, 88], [238, 56], [268, 36], [292, 20]], cut = Math.max(2, Math.round(pts.length * 1)), [mx, my] = trailAt(pts, pct / 100);
   const trail = 'M' + pts.map(p => p.join(' ')).join(' L');
   const mtn = `<svg class="mtn" viewBox="0 0 340 120" preserveAspectRatio="none" aria-hidden="true"><path class="mt-b" d="M0 120 L0 78 L46 52 L92 74 L150 36 L206 66 L252 40 L300 62 L340 48 L340 120Z"/><path class="mt-f" d="M0 120 L0 104 L70 92 L118 100 L170 72 L210 82 L292 14 L340 70 L340 120Z"/><path class="mt-s" d="M292 14 L276 34 L286 30 L292 38 L300 30 L308 36Z"/><path class="mt-tr" d="${trail}" fill="none"/><path class="mt-done" d="${trail}" fill="none" pathLength="100" stroke-dasharray="${pct} 100"/><path class="mt-flag" d="M292 14 V2 L304 6 L292 10"/><circle class="mt-me" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5.5"/></svg>`;
-  return `<div class="climb"><div class="sboard">${tile(hd, hs.length, 'habits', 'data-act="moreGo" data-v="habits"')}${tile(td, ts.length, 'tasks', `data-act="calDay" data-v="${t}"`)}${gs.length ? tile(gd, gs.length, '🎯 goal steps', `data-act="calDay" data-v="${t}"`) : ''}</div>${g ? mtn : ''}${g ? `<div class="climbcap"><button class="cg" data-act="openGoal" data-id="${g.id}">⛰ <b>${esc(g.title.split(/ — |: /)[0])}</b> · ${pct}% of the way</button>${n > 1 ? `<button class="cn" data-act="climbNext" aria-label="Next end goal">›</button>` : ''}</div>` : ''}</div>`;
+  return `<div class="climb"><div class="sboard">${tile(hd, hs.length, 'habits', 'data-act="moreGo" data-v="habits"')}${tile(td, ts.length, 'tasks', `data-act="calDay" data-v="${t}"`)}${gs.length ? tile(gd, gs.length, '🎯 goal steps', `data-act="calDay" data-v="${t}"`) : ''}</div>${yc || g ? mtn : ''}${yc ? `<div class="climbcap"><button class="cg" data-act="tab" data-v="goals">⛰ <b>All ${yc.n} targets for 2027</b> · ${yc.pct}% of the way</button></div>` : ''}${g ? `<div class="climbcap"><button class="cg" data-act="openGoal" data-id="${g.id}">⛰ <b>${esc(g.title.split(/ — |: /)[0])}</b> · ${pct}% of the way</button>${n > 1 ? `<button class="cn" data-act="climbNext" aria-label="Next end goal">›</button>` : ''}</div>` : ''}</div>`;
 }
 /* v6.9 (Maxi chose "all nine tiles", 23 Dec): the year's targets on Today, name + progress; tap opens the target in Goals. */
 function targetTiles() {
